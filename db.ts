@@ -54,6 +54,16 @@ for (const statement of [
     oauth TEXT NOT NULL,   -- encrypted JSON: client, PKCE verifier, discovery
     created_at BIGINT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS cg_account_key (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    hash TEXT NOT NULL,    -- Bun.password (argon2id) of the secret; legacy = 1: Better Auth scrypt
+    hint TEXT,             -- first letters of the secret, to tell keys apart in Settings
+    legacy INTEGER NOT NULL DEFAULT 0,
+    created_at BIGINT NOT NULL,
+    last_used_at BIGINT
+  )`,
+  `CREATE INDEX IF NOT EXISTS cg_account_key_user ON cg_account_key (user_id)`,
   `CREATE TABLE IF NOT EXISTS cg_app (
     user_id TEXT NOT NULL,
     id TEXT NOT NULL,

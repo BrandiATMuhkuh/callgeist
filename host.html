@@ -1843,6 +1843,11 @@
         align-items: center;
         gap: 6px;
       }
+      .row .main b.mono {
+        font-family: var(--mono);
+        font-weight: 500;
+        font-size: 13px;
+      }
       .row.sub {
         padding-left: 32px;
         background: var(--subtle);
@@ -1951,7 +1956,8 @@
     <header class="header">
       <div class="in">
         <a class="logo" href="/"
-          ><img src="./ghost.svg" alt="" width="26" height="26" /><span><b>Callgeist</b><small>MCP</small></span></a
+          ><img src="./ghost.svg" alt="" width="26" height="26" /><span><b>Callgeist</b><small>MCP</small></span
+          ><i class="stage" title="Callgeist is an early experiment: things change and may break.">alpha</i></a
         >
         <nav class="nav" id="appNav" hidden>
           <a href="/connections" data-page="connections">Connections</a>
@@ -2347,16 +2353,20 @@
       <section class="setting">
         <div>
           <h2>Account</h2>
-          <p>Log in with a passkey or your account key.</p>
+          <p>Log in with a passkey or an account key.</p>
         </div>
         <div class="card list">
           <div class="row">
             <div class="main"><b>Account ID</b><span id="accountId"></span></div>
           </div>
           <div class="row">
-            <div class="main"><b>Account key</b><span>Replace it if someone else may have seen it.</span></div>
-            <button class="btn sm outline" id="openRotate">Replace key</button>
+            <div class="main">
+              <b>Account keys</b
+              ><span id="keyInfo">Add one per device or password manager. Remove any you no longer trust.</span>
+            </div>
+            <button class="btn sm outline" id="addKey">Add key</button>
           </div>
+          <div id="keyRows"></div>
           <div class="row" id="passkeyRow">
             <div class="main">
               <b>Passkeys</b
@@ -2414,30 +2424,15 @@
       </section>
     </main>
 
-    <dialog id="rotateDialog">
-      <form id="rotateForm">
-        <h2>Replace your account key</h2>
-        <p class="muted">
-          Enter your current key. You get a new one and the old key stops working. Other browsers are logged out; your
-          AI clients stay connected.
-        </p>
-        <div class="field" style="margin-top: 16px">
-          <label for="rotateKey">Current account key</label
-          ><input id="rotateKey" type="password" autocomplete="current-password" required placeholder="cg_…" />
-        </div>
-        <p class="error" id="rotateError"></p>
-        <div class="actions">
-          <button type="button" class="btn outline" data-close>Cancel</button><button class="btn">Replace key</button>
-        </div>
-      </form>
-      <div id="rotateDone" hidden>
-        <h2>Your new account key</h2>
-        <p class="muted">Save it in your password manager now. It is not shown again.</p>
-        <div class="keybox" style="margin-top: 16px">
-          <code id="newKey"></code><button class="btn sm" id="copyNewKey">Copy</button>
-        </div>
-        <div class="actions"><button class="btn" data-close>Done</button></div>
+    <dialog id="keyDialog">
+      <h2>Your new account key</h2>
+      <p class="muted">
+        Save it in your password manager now. It is shown only once; Settings lists it by its first letters.
+      </p>
+      <div class="keybox" style="margin-top: 16px">
+        <code id="newKey"></code><button class="btn sm" id="copyNewKey">Copy</button>
       </div>
+      <div class="actions"><button class="btn" data-close>Done</button></div>
     </dialog>
 
     <dialog id="deleteDialog">
@@ -2445,8 +2440,8 @@
         <h2>Delete your account?</h2>
         <p class="muted">Your connections, apps and AI client access are deleted right away. This cannot be undone.</p>
         <div class="field" style="margin-top: 16px">
-          <label for="deleteKey">Enter your account key to confirm</label
-          ><input id="deleteKey" type="password" autocomplete="current-password" required placeholder="cg_…" />
+          <label for="deleteAccount">Type your account ID to confirm: <b id="deleteAccountId"></b></label
+          ><input id="deleteAccount" autocomplete="off" spellcheck="false" required />
         </div>
         <p class="error" id="deleteError"></p>
         <div class="actions">

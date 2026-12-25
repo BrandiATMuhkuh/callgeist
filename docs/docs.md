@@ -4,7 +4,7 @@ Callgeist is a hosted MCP server that combines many MCP servers behind one link 
 
 ## Connect your AI
 
-Callgeist's MCP link is **{{BASE}}/mcp** (streamable HTTP, OAuth 2.1). The first time, your AI opens a Callgeist login: log in with a passkey or your account key, or create a free account (no email; you get one key, keep it in a password manager). Then you allow the AI's access.
+Callgeist's MCP link is **{{BASE}}/mcp** (streamable HTTP, OAuth 2.1). The first time, your AI opens a Callgeist login: log in with a passkey or your account key, or create a free account (no email; you get an account key, keep it in a password manager). Then you allow the AI's access.
 
 | AI                            | How                                                                                               |
 | ----------------------------- | ------------------------------------------------------------------------------------------------- |
@@ -89,7 +89,7 @@ AI login windows often open without your saved browser data, so Callgeist does n
 
 ### Account key or passkey?
 
-The **account key** (`cg_…`) is your account: no email, no password. A **passkey** is optional and only adds Touch ID / Face ID login on that device. You never need both. Keep the key in a password manager; it is the only way in on a device without your passkey, and nobody can recover it.
+An **account key** (`cg_…`) logs you in anywhere: no email, no password. A **passkey** adds Touch ID / Face ID login on a device. You never need both, but you can have several of each: in Settings, **Add key** makes another key (for example one per password manager), and each key is listed by its first letters so you can remove one you no longer trust. Your last way to log in can't be removed. Keep at least one key in a password manager; nobody can recover a lost key.
 
 ### Codex or Claude Code: "authentication required"
 
@@ -126,7 +126,7 @@ Protocol versions: 2026-07-28 (preferred) and 2025-11-25.
 - Sign-ins to your servers are stored encrypted (AES-256-GCM) and never shown to the AI.
 - Callgeist only connects to public internet addresses.
 - AI clients get scoped OAuth access, which you can remove in Settings at any time.
-- Log in with a passkey (Touch ID, Face ID, Windows Hello, security key) or your account key. Nobody can recover a lost key; you can replace it in Settings.
+- Log in with a passkey (Touch ID, Face ID, Windows Hello, security key) or your account key. Nobody can recover a lost key; in Settings you can add more keys and remove any of them.
 
 ## Self-hosting
 

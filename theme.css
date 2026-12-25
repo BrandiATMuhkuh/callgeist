@@ -109,6 +109,19 @@ p {
   color: var(--accent);
   letter-spacing: 0.02em;
 }
+/* "alpha": Callgeist is an early experiment. Shown on every page, phones included. */
+.logo .stage {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 2px 6px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  font: 500 10px/1 var(--mono);
+  font-style: normal;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
 .nav {
   display: flex;
   gap: 2px;
@@ -360,6 +373,10 @@ dialog .actions {
   .logo b,
   .logo small {
     display: none;
+  }
+  .logo .stage {
+    align-self: center;
+    margin-top: 0;
   }
   /* Phones: the page tabs get their own row under the logo, so none of them is hidden. */
   .header .nav {

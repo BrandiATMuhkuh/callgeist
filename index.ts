@@ -10,7 +10,18 @@
 import { requireMcpAuth } from '@better-auth/mcp'
 import { getMigrations } from 'better-auth/db/migration'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
-import { auth, baseURL, resource, newAccountKey, credentialsFor } from './auth.ts'
+import { auth, baseURL, resource } from './auth.ts'
+import {
+  addKey,
+  emailFor,
+  keyLabel,
+  keyLimit,
+  listKeys,
+  loginCount,
+  migrateKeys,
+  newAccountId,
+  parseKey,
+} from './keys.ts'
 import { mcpHandler } from './mcp.ts'
 import { connect, finishConnect, disconnect, refreshTools, signInRedirect } from './downstream.ts'
 import { sql, storage } from './db.ts'
@@ -24,6 +35,7 @@ import docsPage from './docs.html'
 import { publicServers } from './public-servers.ts'
 
 await (await getMigrations(auth.options)).runMigrations()
+await migrateKeys()
 
 const origin = new URL(baseURL).origin
 const json = (body: unknown, status = 200) => Response.json(body, { status })
@@ -104,33 +116,25 @@ async function withUserClient<T>(userId: string, use: (client: Client) => Promis
   }
 }
 
-// Sign in by forwarding to Better Auth's own endpoint, so cookies, rate limits and
-// the OAuth "continue after login" step (oauth_query) all apply unchanged.
-function signIn(req: Request, accountKey: string, oauthQuery?: string) {
-  const credentials = credentialsFor(accountKey)
-  if (!credentials) return json({ error: 'That is not a Callgeist account key.' }, 400)
-  return auth.handler(
-    new Request(baseURL + '/api/auth/sign-in/email', {
+// Sign in by forwarding to Better Auth's account-key endpoint (auth.ts), so cookies, rate
+// limits and the OAuth "continue after login" step (oauth_query) all apply unchanged.
+async function signIn(req: Request, accountKey: string, oauthQuery?: string) {
+  if (!parseKey(accountKey)) return json({ error: 'That is not a Callgeist account key.' }, 400)
+  const response = await auth.handler(
+    new Request(baseURL + '/api/auth/sign-in/account-key', {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin, cookie: req.headers.get('cookie') ?? '' },
-      body: JSON.stringify({ ...credentials, ...(oauthQuery && { oauth_query: oauthQuery }) }),
+      body: JSON.stringify({ key: accountKey.trim(), ...(oauthQuery && { oauth_query: oauthQuery }) }),
     }),
   )
+  if (response.status === 401)
+    return json({ error: 'That account key does not work. It may have been removed in Settings.' }, 401)
+  return response
 }
 
-// Settings: the account key proves who you are before the key changes or the account is deleted.
-async function keyMatches(user: { id: string; email: string }, accountKey: unknown) {
-  const credentials = credentialsFor(accountKey)
-  if (!credentials || credentials.email !== user.email) return false
-  const ctx = await auth.$context
-  const account = (await ctx.internalAdapter.findAccounts(user.id)).find((a) => a.providerId === 'credential')
-  return Boolean(
-    account?.password && (await ctx.password.verify({ hash: account.password, password: credentials.password })),
-  )
-}
 const accountRoute = (
   handler: (
-    body: { id?: unknown; key?: unknown },
+    body: { id?: unknown; account?: unknown },
     user: { id: string; email: string },
     req: Request,
   ) => Promise<Response>,
@@ -363,9 +367,14 @@ Bun.serve({
       POST: secure(async () => {
         if (process.env.CALLGEIST_SIGNUPS === 'off')
           return json({ error: 'New accounts are closed on this server.' }, 403)
-        const key = newAccountKey()
-        await auth.api.signUpEmail({ body: { ...credentialsFor(key)!, name: 'Callgeist user' } })
-        return json({ key })
+        const account = newAccountId()
+        const ctx = await auth.$context
+        const now = new Date()
+        const user = await ctx.internalAdapter.createUser(
+          { email: emailFor(account), name: 'Callgeist user', emailVerified: false, createdAt: now, updatedAt: now },
+          { method: 'account-key' },
+        )
+        return json({ key: await addKey(user.id, account) })
       }),
     },
     '/account/login': {
@@ -393,6 +402,12 @@ Bun.serve({
           clients,
           installLinks,
           passkeys,
+          keys: (await listKeys(user.id)).map((k) => ({
+            id: k.id,
+            label: keyLabel(user.email.split('@')[0], k.hint),
+            createdAt: k.created_at,
+            lastUsed: k.last_used_at,
+          })),
         })
       }),
     },
@@ -405,25 +420,29 @@ Bun.serve({
         return json({})
       }),
     },
-    '/account/key': {
-      POST: accountRoute(async ({ key }, user, req) => {
-        if (!(await keyMatches(user, key))) return json({ error: 'That is not your current account key.' }, 400)
-        const account = user.email.split('@')[0]
-        const newKey = newAccountKey().replace(/^cg_[a-z0-9]{12}_/, `cg_${account}_`)
-        const ctx = await auth.$context
-        await ctx.internalAdapter.updatePassword(user.id, await ctx.password.hash(credentialsFor(newKey)!.password))
-        // Sign out every other browser; this one stays signed in.
-        const current = await auth.api.getSession({ headers: req.headers })
-        await sql`DELETE FROM session WHERE userId = ${user.id} AND id != ${current!.session.id}`
-        return json({ key: newKey })
+    // Account keys: add as many as you like (up to keyLimit), remove any but your last way to log in.
+    '/account/keys/add': {
+      POST: accountRoute(async (_body, user) => {
+        if ((await listKeys(user.id)).length >= keyLimit)
+          return json({ error: `You have ${keyLimit} keys. Remove one first.` }, 400)
+        return json({ key: await addKey(user.id, user.email.split('@')[0]) })
+      }),
+    },
+    '/account/keys/remove': {
+      POST: accountRoute(async ({ id }, user) => {
+        if ((await loginCount(user.id)) <= 1)
+          return json({ error: 'This is your last way to log in. Add a passkey or another key first.' }, 400)
+        await sql`DELETE FROM cg_account_key WHERE id = ${String(id)} AND user_id = ${user.id}`
+        return json({})
       }),
     },
     '/account/delete': {
-      POST: accountRoute(async ({ key }, user) => {
-        if (!(await keyMatches(user, key))) return json({ error: 'That is not your account key.' }, 400)
-        for (const table of ['cg_connection', 'cg_pending_login', 'cg_app'])
+      POST: accountRoute(async ({ account }, user) => {
+        if (String(account ?? '').trim() !== user.email.split('@')[0])
+          return json({ error: 'That is not your account ID.' }, 400)
+        for (const table of ['cg_connection', 'cg_pending_login', 'cg_app', 'cg_account_key'])
           await sql.unsafe(`DELETE FROM ${table} WHERE user_id = ?`, [user.id])
-        for (const table of ['oauthConsent', 'oauthRefreshToken', 'oauthAccessToken', 'session', 'account'])
+        for (const table of ['oauthConsent', 'oauthRefreshToken', 'oauthAccessToken', 'session', 'account', 'passkey'])
           await sql.unsafe(`DELETE FROM "${table}" WHERE userId = ?`, [user.id])
         await sql`DELETE FROM "user" WHERE id = ${user.id}`
         return json({})

@@ -7,7 +7,12 @@ import { mcp } from '@better-auth/mcp'
 import { cimd } from '@better-auth/cimd'
 import { fetchClientMetadataResource } from '@better-auth/cimd/node'
 import { passkey } from '@better-auth/passkey'
-import { authDatabase, randomText } from './db.ts'
+import { createAuthEndpoint, createAuthMiddleware, getSessionFromCtx, APIError } from 'better-auth/api'
+import { setSessionCookie } from 'better-auth/cookies'
+import type { BetterAuthPlugin } from 'better-auth'
+import { z } from 'zod'
+import { authDatabase } from './db.ts'
+import { loginCount, verifyKey } from './keys.ts'
 
 export const baseURL = process.env.CALLGEIST_URL ?? 'http://localhost:4400'
 export const resource = baseURL + '/mcp'
@@ -19,16 +24,8 @@ export const auth = betterAuth({
   disabledPaths: ['/token'],
   // Railway's edge puts the visitor's address in X-Real-IP, so rate limits are per visitor.
   advanced: { ipAddress: { ipAddressHeaders: ['x-real-ip', 'x-forwarded-for'] } },
-  // Account keys are long random secrets, so the password rules are about length only.
-  // CALLGEIST_SIGNUPS=off: existing account keys keep working, no new accounts can be created.
-  emailAndPassword: {
-    enabled: true,
-    disableSignUp: process.env.CALLGEIST_SIGNUPS === 'off',
-    minPasswordLength: 32,
-    maxPasswordLength: 128,
-    autoSignIn: true,
-  },
   plugins: [
+    accountKeys(),
     jwt({ disableSettingJwtHeader: true }),
     mcp({
       resource,
@@ -54,19 +51,41 @@ export const auth = betterAuth({
   ],
 })
 
-// An account key is `cg_<account>_<secret>`. Underneath it is an ordinary
-// Better Auth email/password user with a synthetic email, so hashing, sessions
-// and rate limiting come from Better Auth. Other sign-in methods can be linked later.
-const keyPattern = /^cg_([a-z0-9]{12})_([A-Za-z0-9_-]{43})$/
-export function newAccountKey() {
-  const account = randomText(9)
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, '0')
-    .slice(0, 12)
-  return `cg_${account}_${randomText(32)}`
-}
-export function credentialsFor(accountKey: unknown) {
-  const match = keyPattern.exec(String(accountKey ?? '').trim())
-  if (!match) return null
-  return { email: match[1] + '@accounts.callgeist.invalid', password: match[2] }
+// Logging in with an account key (see keys.ts). A Better Auth endpoint, so rate limits apply
+// and the OAuth provider's hooks continue an AI client's login (oauth_query) after it.
+function accountKeys() {
+  return {
+    id: 'account-key',
+    // Never remove the last way to log in: a passkey goes only if a key or another passkey is left.
+    hooks: {
+      before: [
+        {
+          matcher: (ctx) => ctx.path === '/passkey/delete-passkey',
+          handler: createAuthMiddleware(async (ctx) => {
+            const session = await getSessionFromCtx(ctx)
+            if (session && (await loginCount(session.user.id)) <= 1)
+              throw new APIError('BAD_REQUEST', {
+                message: 'This is your last way to log in. Add an account key first.',
+              })
+          }),
+        },
+      ],
+    },
+    endpoints: {
+      signInAccountKey: createAuthEndpoint(
+        '/sign-in/account-key',
+        { method: 'POST', body: z.object({ key: z.string(), oauth_query: z.string().optional() }) },
+        async (ctx) => {
+          const found = await verifyKey(ctx.body.key, (hash, password) =>
+            ctx.context.password.verify({ hash, password }),
+          )
+          const user = found && (await ctx.context.internalAdapter.findUserById(found.userId))
+          if (!user) throw new APIError('UNAUTHORIZED', { message: 'That account key does not work.' })
+          const session = await ctx.context.internalAdapter.createSession(user.id)
+          await setSessionCookie(ctx, { session, user })
+          return ctx.json({ redirect: false, user: { id: user.id } })
+        },
+      ),
+    },
+  } satisfies BetterAuthPlugin
 }

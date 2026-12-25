@@ -30,6 +30,13 @@ interface Account {
   clients: Client[]
   installLinks: Record<string, string>
   passkeys?: Passkey[]
+  keys?: AccountKey[]
+}
+interface AccountKey {
+  id: string
+  label: string
+  createdAt: Time
+  lastUsed: Time | null
 }
 interface Provider {
   url: string
@@ -591,25 +598,65 @@ async function refreshAccount() {
   const response = await fetch('/account/info')
   if (response.ok) account = await response.json()
 }
+// Account keys of this account: listed by their first letters, each with Remove.
+function showKeys() {
+  const rows = $('#keyRows')
+  rows.replaceChildren()
+  const keys = account.keys ?? []
+  const logins = keys.length + (account.passkeys ?? []).length
+  for (const key of keys) {
+    const row = el(rows, 'div', '', 'row sub')
+    const main = el(row, 'div', '', 'main')
+    el(main, 'b', key.label, 'mono')
+    el(
+      main,
+      'span',
+      'Added ' + when(key.createdAt) + (key.lastUsed ? ' · last used ' + when(key.lastUsed) : ' · not used yet'),
+    )
+    const remove = el(row, 'button', 'Remove key', 'btn sm outline')
+    if (logins <= 1) {
+      remove.disabled = true
+      remove.title = 'Your last way to log in. Add a passkey or another key first.'
+    }
+    remove.onclick = async () => {
+      if (!confirm('Remove key ' + key.label + '? It stops working right away.')) return
+      try {
+        await post('/account/keys/remove', { id: key.id })
+        await refreshAccount()
+        showKeys()
+        showPasskeys()
+        toast('Key removed')
+      } catch (e) {
+        toast(errorText(e), true)
+      }
+    }
+  }
+}
 function showPasskeys() {
   const rows = $('#passkeyRows')
   rows.replaceChildren()
   const keys = account.passkeys ?? []
   $('#passkeyInfo').textContent = keys.length
-    ? `${keys.length} saved. Log in with them instead of the key.`
-    : 'Log in with Touch ID, Face ID or Windows Hello instead of the key.'
+    ? `${keys.length} saved. Log in with Touch ID, Face ID or Windows Hello.`
+    : 'Log in with Touch ID, Face ID or Windows Hello instead of a key.'
+  const logins = keys.length + (account.keys ?? []).length
   for (const key of keys) {
     const row = el(rows, 'div', '', 'row sub')
     const main = el(row, 'div', '', 'main')
     el(main, 'b', key.name || 'Passkey')
     el(main, 'span', (key.backedUp ? 'Synced' : 'This device only') + ' · added ' + when(key.createdAt))
     const remove = el(row, 'button', 'Remove passkey', 'btn sm outline')
+    if (logins <= 1) {
+      remove.disabled = true
+      remove.title = 'Your last way to log in. Add an account key or another passkey first.'
+    }
     remove.onclick = async () => {
-      if (!confirm('Remove this passkey? You can still log in with your account key.')) return
+      if (!confirm('Remove this passkey? It stops working right away.')) return
       try {
         await deletePasskey(key.id)
         await refreshAccount()
         showPasskeys()
+        showKeys()
         toast('Passkey removed')
       } catch (e) {
         toast(errorText(e), true)
@@ -661,6 +708,7 @@ function showSettings() {
   }
   $('#accountId').textContent = account.account + ' · created ' + when(account.createdAt)
   showPasskeys()
+  showKeys()
 
   const list = $('#clientList')
   list.replaceChildren()
@@ -688,37 +736,29 @@ function showSettings() {
 
   $('#signOut').onclick = () => fetch('/api/auth/sign-out', { method: 'POST' }).then(() => location.assign('/'))
 
-  $('#openRotate').onclick = () => {
-    $('#rotateForm').hidden = false
-    $('#rotateDone').hidden = true
-    $('#rotateError').textContent = ''
-    $<HTMLInputElement>('#rotateKey').value = ''
-    $<HTMLDialogElement>('#rotateDialog').showModal()
-  }
-  $('#rotateForm').onsubmit = async (event) => {
-    event.preventDefault()
+  $('#addKey').onclick = async () => {
     try {
-      const { key } = await post<{ key: string }>('/account/key', {
-        key: $<HTMLInputElement>('#rotateKey').value.trim(),
-      })
+      const { key } = await post<{ key: string }>('/account/keys/add')
       $('#newKey').textContent = key
       $('#copyNewKey').onclick = () => copy($('#copyNewKey'), key)
-      $('#rotateForm').hidden = true
-      $('#rotateDone').hidden = false
+      $<HTMLDialogElement>('#keyDialog').showModal()
+      await refreshAccount()
+      showKeys()
     } catch (e) {
-      $('#rotateError').textContent = errorText(e)
+      toast(errorText(e), true)
     }
   }
 
   $('#openDelete').onclick = () => {
     $('#deleteError').textContent = ''
-    $<HTMLInputElement>('#deleteKey').value = ''
+    $<HTMLInputElement>('#deleteAccount').value = ''
+    $('#deleteAccountId').textContent = account.account
     $<HTMLDialogElement>('#deleteDialog').showModal()
   }
   $('#deleteForm').onsubmit = async (event) => {
     event.preventDefault()
     try {
-      await post('/account/delete', { key: $<HTMLInputElement>('#deleteKey').value.trim() })
+      await post('/account/delete', { account: $<HTMLInputElement>('#deleteAccount').value.trim() })
       location.assign('/')
     } catch (e) {
       $('#deleteError').textContent = errorText(e)
