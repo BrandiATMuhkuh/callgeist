@@ -45,14 +45,21 @@ app.ontoolresult = async (result) => {
 const textOf = (result: CallToolResult) =>
   result.content.map((c) => (c.type === 'text' ? c.text : '')).join('\n') || 'The tool failed.'
 
-// The page of open_tool_app's result, when it didn't come along: a plain resource read.
-async function readResource(uri: string) {
-  const page = (await app.readServerResource({ uri })).contents[0]
+// The page, when it didn't come with open_tool_app's result: first through the app-only
+// read_tool_resource tool (works where hosts limit resource reads), then a plain read.
+async function readPage(info: AppInfo) {
+  const uri = info.uri.replace('callgeist://resources/' + info.prefix + '/', '')
+  const got = await app
+    .callServerTool({ name: 'read_tool_resource', arguments: { prefix: info.prefix, uri } })
+    .catch(() => undefined)
+  const viaTool = got && !got.isError && (got.structuredContent as ReadResourceResult | undefined)?.contents[0]
+  if (viaTool && 'text' in viaTool) return viaTool.text
+  const page = (await app.readServerResource({ uri: info.uri })).contents[0]
   return page && 'text' in page ? page.text : undefined
 }
 
 async function show(info: AppInfo, result: CallToolResult) {
-  const html = info.html ?? (await readResource(info.uri))
+  const html = info.html ?? (await readPage(info))
   if (!html) throw Error('The app page is empty.')
   await bridge?.close()
   const frame = document.createElement('iframe')

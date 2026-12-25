@@ -458,8 +458,14 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
     const result = await invoke(name, args?.arguments as Record<string, unknown> | undefined)
     const prefix = name.slice(0, name.indexOf('__'))
     // The page comes along: hosts like ChatGPT let a view read only its own resource.
-    const page = (await readServerPage(prefix, resourceUri).catch(() => undefined))?.contents[0]
+    const page = (
+      await readServerPage(prefix, resourceUri).catch((e: unknown) => {
+        console.log(`[app] ${name}: reading ${resourceUri} failed: ${errorText(e)}`)
+        return undefined
+      })
+    )?.contents[0]
     const html = page && 'text' in page ? page.text : undefined
+    console.log(`[app] open_tool_app ${name}: page ${html ? html.length + ' chars' : 'missing'}`)
     return {
       ...result,
       _meta: { ...result._meta, 'callgeist.com/app': { tool: name, prefix, uri: wrap(prefix, resourceUri), html } },
