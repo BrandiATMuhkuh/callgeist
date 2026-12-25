@@ -82,6 +82,10 @@ Add Callgeist on **chatgpt.com** (Plugins → Add → Add custom MCP server). Th
 
 The desktop app's own **Plugins → MCPs → Connect to a custom MCP** page configures Codex, the coding agent inside the app, not ChatGPT chats. That is why Callgeist then lists the connection as **Codex**. Its settings are saved in `~/.codex/config.toml`.
 
+### ChatGPT doesn't know a new Callgeist tool
+
+ChatGPT keeps the tool list from when you added Callgeist. After Callgeist gets a new tool, open **Settings → Apps → Callgeist** in ChatGPT and click **Refresh** (or disconnect and connect again), then start a new chat. Your servers and apps stay; they live in Callgeist.
+
 ### ChatGPT: which authentication setting?
 
 Choose **OAuth** and leave the advanced OAuth settings as ChatGPT discovered them. Callgeist supports Client ID Metadata Documents (CIMD), which ChatGPT prefers; if a plugin was set to Dynamic Client Registration (DCR) by hand, delete it and add it again. "No authentication" does not work: Callgeist needs to know whose servers to use.
