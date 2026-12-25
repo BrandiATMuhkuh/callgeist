@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="./favicon.ico" sizes="32x32">
+<link rel="icon" href="./ghost.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icons/icon-180.png">
+<title>Developer tools · Callgeist</title>
+<link rel="stylesheet" href="./theme.css">
+<style>
+.page { max-width: 1120px; margin: 0 auto; padding: 40px 24px 80px }
+.page-head { margin-bottom: 24px }
+.page-head h1 { font-size: 28px }
+.page-head p { color: var(--muted); margin-top: 4px; font-family: var(--mono); font-size: 13px }
+h2 { font-size: 15px; font-weight: 600; letter-spacing: -.01em; margin: 32px 0 12px }
+.browser { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr); overflow: hidden }
+.tree { min-width: 0; max-height: 620px; overflow: auto; padding: 10px; border-right: 1px solid var(--border); background: var(--bg) }
+.tree details > div { margin-left: 8px; padding-left: 10px; border-left: 1px solid var(--border) }
+.tree summary { padding: 4px 6px; cursor: pointer; font: 600 13px/1.5 var(--mono); overflow-wrap: anywhere }
+.tree summary small { font-weight: 400; color: var(--faint); margin-left: 6px }
+.tree .meta { margin: 2px 6px 6px; font: 12px/1.4 var(--mono); color: var(--faint); overflow-wrap: anywhere }
+.tree button { display: block; width: 100%; padding: 4px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--fg); font: 13px/1.5 var(--mono); text-align: left; cursor: pointer; overflow-wrap: anywhere }
+.tree button span { color: var(--faint) }
+.tree button:hover, .tree button[aria-pressed=true], .tree button[aria-current=true] { background: var(--raised) }
+.pane { min-width: 0; padding: 20px }
+.pane h3 { font: 600 14px var(--mono); margin-bottom: 8px; overflow-wrap: anywhere }
+.pane .desc { color: var(--muted); white-space: pre-wrap; font-size: 13px }
+.pane label { margin: 14px 0 6px; font-family: var(--mono) }
+.pane form .btn { margin-top: 14px }
+pre.out { max-height: 380px; overflow: auto; margin: 14px 0 0; padding: 12px; border-radius: var(--radius); background: var(--bg); border: 1px solid var(--border); font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere }
+#route { margin-top: 10px; font: 12px var(--mono); color: var(--accent) }
+#trace pre { margin: 0; padding: 16px; font-size: 12.5px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted) }
+@media (max-width: 760px) { .browser { grid-template-columns: 1fr } .tree { border-right: 0; border-bottom: 1px solid var(--border); max-height: 260px } }
+</style>
+<body>
+<header class="header"><div class="in">
+  <a class="logo" href="/"><img src="./ghost.svg" alt="" width="26" height="26"><span><b>Callgeist</b><small>MCP</small></span></a>
+  <nav class="nav app"><a href="/connections">Connections</a><a href="/apps">Apps</a><a href="/settings">Settings</a><a href="/docs">Docs</a></nav>
+</div></header>
+<main class="page">
+  <div class="page-head"><h1>Developer tools</h1><p id="summary">Loading…</p></div>
+  <h2>Tools</h2>
+  <div class="card browser">
+    <nav class="tree" id="groups" aria-label="Servers and tools"></nav>
+    <div class="pane">
+      <p class="muted" id="toolHint">Pick a tool to call it through Callgeist.</p>
+      <form id="toolForm" hidden>
+        <h3></h3><p class="desc" id="toolDescription"></p>
+        <div id="fields"></div>
+        <button class="btn">Call tool</button>
+        <p id="route"></p>
+        <pre class="out" hidden></pre>
+      </form>
+    </div>
+  </div>
+  <h2>Skills &amp; resources</h2>
+  <div class="card browser">
+    <nav class="tree" id="files" aria-label="Resources"><p class="meta" id="fileStatus">Loading…</p></nav>
+    <div class="pane"><h3 id="fileTitle"></h3><p class="desc" id="fileDescription">Pick a file to read it.</p><pre class="out" id="preview" hidden></pre></div>
+  </div>
+  <h2>Recent MCP requests</h2>
+  <div class="card" id="trace"><pre>No requests yet.</pre></div>
+</main>
+<script type="module" src="./developer.js"></script>
+</html>

@@ -1,0 +1,116 @@
+// Log in with an account key, or create an account. When an AI client (Claude, Codex…)
+// sent the user here, its OAuth query is passed on so the sign-in continues to consent.
+import { passkeysWork, logInWithPasskey, addPasskey } from './passkeys.js'
+const $ = selector => document.querySelector(selector)
+const params = new URLSearchParams(location.search)
+const creating = params.has('new')
+const wantsLogin = params.has('login')
+params.delete('login')
+const next = /^\/(?!\/)/.test(params.get('next') ?? '') ? params.get('next') : null
+params.delete('new')
+params.delete('next')
+const oauthQuery = params.toString() || undefined
+
+async function post(url, body) {
+  const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw Error(data.error?.message ?? data.error ?? data.message ?? 'Something went wrong. Try again.')
+  return data
+}
+async function login(key) {
+  const result = await post('/account/login', { key: key.trim(), oauthQuery })
+  try { localStorage.setItem('callgeist-has-account', '1') } catch {}
+  location.href = result.url ?? next ?? '/connections'
+}
+
+// Keep the OAuth query when switching between log in and create.
+$('#toCreate').href = '/login?new' + (oauthQuery ? '&' + oauthQuery : '') + (next ? '&next=' + encodeURIComponent(next) : '')
+const loginHref = '/login?login' + (oauthQuery ? '&' + oauthQuery : '') + (next ? '&next=' + encodeURIComponent(next) : '')
+$('#toLogin').href = loginHref
+$('#keyToLogin').href = loginHref
+if (params.has('client_id')) $('#loginIntro').textContent = 'Log in to give your AI access to Callgeist.'
+if (next?.startsWith('/connections/sign-in')) $('#loginIntro').textContent = 'Log in to finish connecting the server your AI added.'
+if (params.has('client_id')) $('#createIntro').textContent = 'Your AI wants to use Callgeist. Create a free account: no email, no password. How do you want to log in?'
+// An AI sent a visitor this browser doesn't know (AI login windows often have
+// fresh storage): ask whether they have an account instead of guessing.
+let known = false
+try { known = localStorage.getItem('callgeist-has-account') === '1' } catch {}
+const firstVisitFromAi = params.has('client_id') && !known && !wantsLogin && !creating
+const views = ['#startView', '#loginView', '#createView']
+const showView = view => { for (const v of views) $(v).hidden = v !== view }
+if (firstVisitFromAi) showView('#startView')
+else if (creating) showView('#createView')
+$('#startLogin').onclick = () => { showView('#loginView'); if (!passkeysWork()) $('#key').focus() }
+$('#startCreate').onclick = () => showView('#createView')
+
+// Passkeys: log in with a fingerprint or face instead of pasting the key.
+if (passkeysWork()) {
+  $('#passkeyLogin').hidden = false
+  $('#passkeyButton').onclick = async () => {
+    $('#loginError').textContent = ''
+    try {
+      const result = await logInWithPasskey(oauthQuery)
+      if (!result) return // cancelled
+      try { localStorage.setItem('callgeist-has-account', '1') } catch {}
+      location.href = result.url ?? next ?? '/connections'
+    } catch (e) { $('#loginError').textContent = e.message || 'No passkey found for Callgeist on this device. Use your account key.' }
+  }
+} else $('#key').autofocus = true
+
+$('#loginView').onsubmit = async event => {
+  event.preventDefault()
+  $('#loginError').textContent = ''
+  try { await login($('#key').value) } catch (e) { $('#loginError').textContent = e.message }
+}
+
+let key
+// The account key is made on the server; a passkey account gets one too, as its recovery key.
+async function newAccount(button) {
+  button.disabled = true
+  $('#createError').textContent = ''
+  try { ({ key } = await post('/account/create', {})); $('#newKey').textContent = key; return true }
+  catch (e) { $('#createError').textContent = e.message; button.disabled = false; return false }
+}
+function showKey(mode) {
+  $('#createView').hidden = true
+  $('#keyView').hidden = false
+  if (mode === 'recovery') {
+    $('#keyTitle').textContent = 'Passkey saved'
+    $('#keyIntro').textContent = 'From now on you log in with Touch ID. This is your recovery key, for a new device or if the passkey is lost. It is shown only once.'
+    $('#keyNote').hidden = true
+    $('#savedLabel').hidden = true
+    $('#saved').required = false
+    $('#continue').disabled = false
+  } else if (mode === 'no-passkey') {
+    $('#keyNote').textContent = 'No passkey was saved. You can add one later in Settings.'
+  }
+}
+$('#create').onclick = async () => { if (await newAccount($('#create'))) showKey('key') }
+if (passkeysWork()) {
+  $('#createPasskeyChoice').hidden = false
+  $('#create').classList.add('outline')
+  $('#createPasskey').onclick = async () => {
+    if (!await newAccount($('#createPasskey'))) return
+    try {
+      await post('/account/login', { key }) // signed in without leaving the page, so the passkey can be added
+      const saved = await addPasskey('Callgeist ' + key.split('_')[1])
+      showKey(saved ? 'recovery' : 'no-passkey')
+    } catch (e) { showKey('no-passkey'); $('#keyNote').textContent = e.message + ' Log in with this key instead.' }
+  }
+}
+$('#copy').onclick = async () => {
+  await navigator.clipboard.writeText(key)
+  $('#copy').textContent = 'Copied'
+}
+$('#download').onclick = () => {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([`Callgeist account key\n\n${key}\n\nLog in at ${location.origin}/login\n`], { type: 'text/plain' }))
+  link.download = 'callgeist-account-key.txt'
+  link.click()
+  URL.revokeObjectURL(link.href)
+}
+$('#saved').onchange = () => { $('#continue').disabled = !$('#saved').checked }
+$('#keyView').onsubmit = async event => {
+  event.preventDefault()
+  try { await login(key) } catch (e) { alert(e.message) }
+}

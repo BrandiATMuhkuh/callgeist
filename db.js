@@ -1,0 +1,83 @@
+// Storage: one SQLite file holds Better Auth's tables and Callgeist's own data.
+// Callgeist's queries go through Bun.sql, which is async and also speaks Postgres
+// and MySQL, so moving to a database server later is a change of URL, not of code.
+//   CALLGEIST_DATA       folder for callgeist.sqlite and the secret (default ./data)
+//   BETTER_AUTH_SECRET   optional; otherwise generated once into CALLGEIST_DATA
+import { SQL } from 'bun'
+import { Database } from 'bun:sqlite'
+import { $ } from 'bun'
+
+export const dataDir = process.env.CALLGEIST_DATA ?? './data'
+await $`mkdir -p ${dataDir}`.quiet()
+
+// Random secrets as base64url text (account keys, OAuth state, the local auth secret).
+export const randomText = bytes => Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString('base64url')
+
+// Local development: generate the auth secret once. In production, set BETTER_AUTH_SECRET.
+const secretFile = Bun.file(`${dataDir}/secret`)
+if (!process.env.BETTER_AUTH_SECRET) {
+  if (!await secretFile.exists()) {
+    await Bun.write(secretFile, randomText(32))
+    await $`chmod 600 ${secretFile.name}`.quiet()
+  }
+  process.env.BETTER_AUTH_SECRET = (await secretFile.text()).trim()
+}
+
+const sqliteFile = `${dataDir}/callgeist.sqlite`
+// For the startup log: did the database already exist (e.g. on a mounted volume)?
+export const storage = { file: sqliteFile, existing: await Bun.file(sqliteFile).exists() }
+
+// Callgeist's own tables (async, Bun.sql) and Better Auth's (bun:sqlite), same file.
+export const sql = new SQL({ adapter: 'sqlite', filename: sqliteFile, create: true })
+export const authDatabase = new Database(sqliteFile, { create: true })
+await sql`PRAGMA journal_mode = WAL`
+
+for (const statement of [
+  `CREATE TABLE IF NOT EXISTS cg_connection (
+    user_id TEXT NOT NULL,
+    prefix TEXT NOT NULL,
+    url TEXT NOT NULL,
+    oauth TEXT,            -- encrypted JSON: client registration, tokens, discovery
+    tools TEXT NOT NULL DEFAULT '[]',
+    instructions TEXT,
+    error TEXT,
+    protocol TEXT,         -- MCP version negotiated on the last connection
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (user_id, prefix)
+  )`,
+  `CREATE TABLE IF NOT EXISTS cg_pending_login (
+    state TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    prefix TEXT NOT NULL,
+    url TEXT NOT NULL,
+    oauth TEXT NOT NULL,   -- encrypted JSON: client, PKCE verifier, discovery
+    created_at BIGINT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS cg_app (
+    user_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    definition TEXT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (user_id, id)
+  )`
+]) await sql.unsafe(statement)
+// Added later: where the browser goes to sign in to a server the AI added (add_server).
+await sql.unsafe('ALTER TABLE cg_pending_login ADD COLUMN redirect TEXT').catch(() => {})
+
+// Downstream OAuth credentials are encrypted at rest (AES-256-GCM, Web Crypto) with a
+// key derived from the auth secret. Stored as base64url "iv.tag.ciphertext".
+const key = await crypto.subtle.importKey('raw',
+  new Bun.CryptoHasher('sha256').update('callgeist-downstream:' + process.env.BETTER_AUTH_SECRET).digest(),
+  'AES-GCM', false, ['encrypt', 'decrypt'])
+const b64 = bytes => Buffer.from(bytes).toString('base64url')
+export async function seal(value) {
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const out = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(value))))
+  return [iv, out.subarray(-16), out.subarray(0, -16)].map(b64).join('.')
+}
+export async function open(sealed) {
+  if (!sealed) return {}
+  const [iv, tag, data] = sealed.split('.').map(s => Buffer.from(s, 'base64url'))
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, Buffer.concat([data, tag]))
+  return JSON.parse(new TextDecoder().decode(plain))
+}

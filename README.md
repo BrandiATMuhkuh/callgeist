@@ -1,0 +1,65 @@
+# Callgeist
+
+One MCP server for all of your MCP servers. Connect Linear, Notion, Microsoft Learn and others once; Claude, Codex and ChatGPT then reach all of them through a single URL.
+
+Hosted at [callgeist.com](https://www.callgeist.com). This repository is the whole server, so you can run your own.
+
+## Why run your own
+
+Callgeist stores the OAuth tokens of the servers you connect. Whoever runs it can use them. If that should be you, run it yourself.
+
+## Run it
+
+Requires [Bun](https://bun.sh) 1.5 or newer.
+
+```sh
+bun install
+bun run dev        # http://localhost:4400, reloads on change
+```
+
+Open http://localhost:4400, create an account, and add `http://localhost:4400/mcp` to your MCP client (Claude Code, Codex, Cursor, …). ChatGPT needs a public HTTPS address; see [Deploy](#deploy).
+
+For production: `bun run start` (or `bun index.ts`) with `NODE_ENV=production`.
+
+## Configuration
+
+All variables are optional. Copy `.env.example` to `.env` (Bun loads it on its own) or set them in your host.
+
+| Variable | Default | |
+|---|---|---|
+| `CALLGEIST_URL` | `http://localhost:4400` | Public address, e.g. `https://callgeist.example.com` |
+| `CALLGEIST_DATA` | `./data` | Folder for the SQLite database and the generated secret |
+| `CALLGEIST_SIGNUPS` | on | `off` stops new accounts; existing keys keep working |
+| `PORT` | from `CALLGEIST_URL` | Listen port |
+| `HOST` | `127.0.0.1` on localhost, else `0.0.0.0` | Listen address |
+| `BETTER_AUTH_SECRET` | generated into `CALLGEIST_DATA` | Also encrypts the stored tokens: keep it, back it up |
+| `CALLGEIST_ALLOW_LOOPBACK` | off | `1` lets the server reach MCP servers on localhost. For local tests only |
+
+Everything lives in one SQLite file. Back up `CALLGEIST_DATA` and you have backed up the server. Never commit `data/` or `.env`.
+
+## How it works
+
+- **One MCP endpoint, a fixed tool set.** `/mcp` offers search, call and app tools; the tools of the servers you connected are found with search and run through call, so your AI's context stays small.
+- **Login.** An account is a random account key (`cg_…`) or a passkey. No email, no password. [Better Auth](https://better-auth.com) is the OAuth 2.1 authorization server for AI clients (client ID metadata documents first, dynamic registration as a fallback).
+- **Your servers.** Callgeist connects to remote MCP servers over HTTPS on your behalf and keeps their tokens encrypted with `BETTER_AUTH_SECRET`. Only public internet addresses are reachable (`safe-fetch.js`).
+- **Apps.** MCP Apps (`@modelcontextprotocol/ext-apps`) that your AI makes are stored per account and shown in the web UI.
+
+| File | |
+|---|---|
+| `index.ts` | HTTP server, routes, `/mcp` |
+| `auth.js`, `passkeys.js` | Better Auth setup, account keys, passkeys |
+| `mcp.js` | Callgeist's own MCP tools |
+| `downstream.js`, `safe-fetch.js` | Connecting to your MCP servers |
+| `db.js` | SQLite schema, encryption |
+| `*.html`, `*.js`, `theme.css` | Web UI (Bun HTML imports, no build step) |
+| `docs/` | The docs served at `/docs` and the Callgeist skill |
+
+## Deploy
+
+Any host that runs Bun and keeps a disk works. Set `CALLGEIST_URL` to the public HTTPS address and point `CALLGEIST_DATA` at the persistent disk.
+
+`deploy.sh` and `.railway/railway.ts` are how callgeist.com is deployed on [Railway](https://railway.com): a smoke test of the exact commit, `railway up`, then a live check. To use them for your own Railway project, change the domain in `.railway/railway.ts` and run `LIVE=https://your.domain bun run deploy`.
+
+## License
+
+[MIT](LICENSE). The third-party logos in `brand/` are trademarks of their owners; see `brand/LICENSE.md`.

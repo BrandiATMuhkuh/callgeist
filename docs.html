@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Callgeist docs</title>
+<meta name="description" content="Connect your AI to Callgeist, add your MCP servers, build apps across them. For people and agents.">
+<link rel="icon" href="./favicon.ico" sizes="32x32">
+<link rel="icon" href="./ghost.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icons/icon-180.png">
+<link rel="alternate" type="text/markdown" href="/docs.md">
+<link rel="stylesheet" href="./theme.css">
+<style>
+.wrap { max-width: 1120px; margin: 0 auto; padding-left: 24px; padding-right: 24px }
+.layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 48px; padding-top: 48px; padding-bottom: 96px }
+.toc { position: sticky; top: 84px; align-self: start; display: grid; gap: 2px; font-size: 13px }
+.toc b { font: 500 12px var(--mono); color: var(--faint); margin-bottom: 6px }
+.toc a { color: var(--muted); padding: 4px 8px; border-radius: var(--radius) }
+.toc a:hover { background: var(--raised); color: var(--fg) }
+.agent { margin-top: 18px; padding: 12px; border: 1px dashed var(--input); border-radius: var(--surface-radius); font-size: 12.5px; color: var(--muted) }
+.agent a { display: block; padding: 2px 0; color: var(--accent); font-family: var(--mono); font-size: 12px }
+article { min-width: 0; max-width: 760px; line-height: 1.65; font-size: 15px }
+article h1 { font-size: clamp(34px, 4.6vw, 48px); line-height: 1.05; letter-spacing: -.025em; margin-bottom: 14px }
+article h2 { font-size: 26px; margin: 48px 0 12px; padding-top: 24px; border-top: 1px solid var(--border); scroll-margin-top: 80px }
+article h3 { font-size: 17px; font-weight: 600; margin: 28px 0 6px; scroll-margin-top: 80px }
+article p, article li { color: var(--muted) }
+article strong { color: var(--fg); font-weight: 600 }
+article a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px }
+article ul, article ol { padding-left: 20px }
+article li { margin: 6px 0 }
+article code { font-size: 13px; background: var(--raised); padding: 1px 5px; border-radius: 4px; color: var(--fg); overflow-wrap: anywhere }
+article table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; margin: 16px 0; background: #fff; border: 1px solid var(--border); border-radius: var(--surface-radius); overflow: hidden }
+article th { text-align: left; font-weight: 500; color: var(--faint); background: var(--subtle) }
+article th, article td { padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: top }
+article tr:last-child td { border-bottom: 0 }
+article td:first-child { color: var(--fg); font-weight: 500; width: 34% }
+article pre { position: relative; overflow-x: auto; max-width: 100%; background: #fff; border: 1px solid var(--border); border-radius: var(--surface-radius); padding: 14px 72px 14px 14px; margin: 14px 0 }
+article pre code { background: none; padding: 0; font-size: 13px; white-space: pre }
+.copy-code { position: absolute; top: 8px; right: 8px; height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--subtle); font: 500 12px var(--sans); color: var(--fg); cursor: pointer }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 20px; padding-top: 28px }
+  aside { min-width: 0 }
+  /* contents as one scrollable row of chips */
+  .toc { position: static; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -24px; padding: 0 24px 2px }
+  .toc::-webkit-scrollbar { display: none }
+  .toc b { display: none }
+  .toc a { flex: none; border: 1px solid var(--border); background: #fff; border-radius: 999px; padding: 6px 12px; white-space: nowrap }
+  .agent { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline }
+  .agent b { width: 100% }
+  .agent a { padding: 0 }
+}
+@media (max-width: 640px) {
+  .toc { margin: 0 -16px; padding: 0 16px 2px }
+  article { font-size: 15px }
+  article h2 { font-size: 23px; margin-top: 36px }
+  /* tables become stacked rows: name on top, details below */
+  article table, article tbody, article tr, article td { display: block; width: auto }
+  article thead { display: none }
+  article tr { padding: 12px 14px; border-bottom: 1px solid var(--border) }
+  article tr:last-child { border-bottom: 0 }
+  article td, article td:first-child { padding: 0; border: 0; width: auto }
+  article td:first-child { margin-bottom: 4px }
+  .header .nav:not(.app) { display: none }
+  article pre { padding: 44px 14px 14px }
+  article pre code { white-space: pre-wrap; overflow-wrap: anywhere }
+}
+@media (max-width: 640px) { .wrap { padding-left: 16px; padding-right: 16px } }
+</style>
+<body>
+<header class="header"><div class="in">
+  <a class="logo" href="/"><img src="./ghost.svg" alt="" width="26" height="26"><span><b>Callgeist</b><small>MCP</small></span></a>
+  <nav class="nav" id="docsNav"><a href="/docs" aria-current="page">Docs</a></nav>
+  <div class="end" id="docsEnd"><a class="btn ghost" href="/login">Log in</a><a class="btn" href="/#heroConnect">Add to your AI</a></div>
+</div></header>
+<div class="wrap layout">
+  <aside>
+    <nav class="toc" id="toc"><b>On this page</b></nav>
+    <div class="agent"><b>For agents</b>
+      <a href="/docs.md">/docs.md</a>
+      <a href="/skills/callgeist/SKILL.md">/skills/callgeist/SKILL.md</a>
+      <a href="/mcp/server-card">/mcp/server-card</a>
+    </div>
+  </aside>
+  <article id="doc"><p class="muted">Loading…</p></article>
+</div>
+<script type="module" src="./docs.js"></script>

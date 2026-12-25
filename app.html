@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<style data-base>
+/* Defaults from Callgeist's host style variables; the host overrides them at runtime. */
+:root{color-scheme:light;--color-background-primary:#fff;--color-background-secondary:#faf9f5;--color-background-tertiary:#efede4;--color-text-primary:#141413;--color-text-secondary:#5e5d59;--color-text-tertiary:#87867f;--color-text-success:#2f7a50;--color-text-danger:#b42318;--color-border-primary:#d3cfc2;--color-border-secondary:#e6e3d9;--font-sans:Geist,ui-sans-serif,system-ui,sans-serif;--font-mono:ui-monospace,Menlo,monospace;--border-radius-md:8px;--border-radius-lg:12px}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--color-background-primary);color:var(--color-text-primary);font:14px/1.5 var(--font-sans)}
+</style>
+<style>
+main{padding:20px}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1,h2{margin:0;overflow-wrap:anywhere;letter-spacing:-.01em}
+h1{font-size:20px}
+h2{font-size:15px}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:12px;margin-top:16px}
+article{background:var(--color-background-secondary);border:1px solid var(--color-border-secondary);border-radius:var(--border-radius-lg);padding:16px;min-width:0}
+code,pre{font:12.5px/1.6 var(--font-mono);display:block;white-space:pre-wrap;overflow-wrap:anywhere}
+code{color:var(--color-text-tertiary);margin:6px 0 12px}
+pre{max-height:360px;overflow:auto;background:var(--color-background-primary);border:1px solid var(--color-border-secondary);padding:10px;border-radius:var(--border-radius-md);margin:12px 0 0}
+button{border:0;background:#c15f3c;color:#fff;font:500 13px var(--font-sans);border-radius:var(--border-radius-md);height:32px;padding:0 12px;cursor:pointer}
+footer button{background:transparent;color:var(--color-text-primary);border:1px solid var(--color-border-primary)}
+button:disabled{opacity:.5}
+small{color:var(--color-text-secondary)}
+.failed pre,.failed small{color:var(--color-text-danger)}
+</style>
+<main><header><h1></h1><button disabled>Run all</button></header><section></section></main>
