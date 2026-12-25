@@ -603,7 +603,7 @@ function showPasskeys() {
     const main = el(row, 'div', '', 'main')
     el(main, 'b', key.name || 'Passkey')
     el(main, 'span', (key.backedUp ? 'Synced' : 'This device only') + ' · added ' + when(key.createdAt))
-    const remove = el(row, 'button', 'Remove', 'btn sm ghost')
+    const remove = el(row, 'button', 'Remove passkey', 'btn sm outline')
     remove.onclick = async () => {
       if (!confirm('Remove this passkey? You can still log in with your account key.')) return
       try {
@@ -672,7 +672,7 @@ function showSettings() {
     const main = el(row, 'div', '', 'main')
     el(main, 'b', client.name)
     el(main, 'span', client.lastUsed ? 'Last used ' + when(client.lastUsed) : 'Allowed ' + when(client.allowedAt))
-    const remove = el(row, 'button', 'Remove access', 'btn sm ghost')
+    const remove = el(row, 'button', 'Remove access', 'btn sm outline')
     remove.onclick = async () => {
       if (!confirm('Remove access for ' + client.name + '? It has to ask you again to use Callgeist.')) return
       try {
