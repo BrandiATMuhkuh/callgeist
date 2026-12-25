@@ -17,6 +17,7 @@ Callgeist should be the only MCP server in the AI's config. Do not add other MCP
 
 1. `search_tools` with a few words finds tools across all servers (names are `<server>__<tool>`, with input schemas). An empty query lists every name.
 2. `call_tool` runs one: `{ "name": "<server>__<tool>", "arguments": { ... } }`.
+3. A result with `app: true` has an interactive app (MCP Apps). Run it with `open_tool_app` (same arguments as `call_tool`) so the user sees the app in the chat.
 
 ## Move the user's MCP servers into Callgeist
 

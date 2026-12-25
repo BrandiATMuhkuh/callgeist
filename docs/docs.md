@@ -52,14 +52,15 @@ Ask your AI for an app across your servers: "Build me a Callgeist app that shows
 
 ## MCP tools
 
-| Tool                                                                         | What it does                                                                                |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `search_tools`                                                               | Search every tool of every connected server; returns names, descriptions and input schemas. |
-| `call_tool`                                                                  | Run a tool by name (`<server>__<tool>`).                                                    |
-| `list_servers`                                                               | Connected servers with status and tool count (opens the Servers app).                       |
-| `add_server`                                                                 | Add a remote MCP server by URL; asks the user to sign in when needed.                       |
-| `remove_server`                                                              | Disconnect a server and delete its stored sign-in.                                          |
-| `create_app`, `update_app`, `open_app`, `list_apps`, `get_app`, `delete_app` | Save, edit, show and manage apps.                                                           |
+| Tool                                                                         | What it does                                                                                     |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `search_tools`                                                               | Search every tool of every connected server; returns names, descriptions and input schemas.      |
+| `call_tool`                                                                  | Run a tool by name (`<server>__<tool>`).                                                         |
+| `open_tool_app`                                                              | Run a tool that has its own app (MCP Apps, `app: true` in search) and show that app in the chat. |
+| `list_servers`                                                               | Connected servers with status and tool count (opens the Servers app).                            |
+| `add_server`                                                                 | Add a remote MCP server by URL; asks the user to sign in when needed.                            |
+| `remove_server`                                                              | Disconnect a server and delete its stored sign-in.                                               |
+| `create_app`, `update_app`, `open_app`, `list_apps`, `get_app`, `delete_app` | Save, edit, show and manage apps.                                                                |
 
 Resources and skills published by your servers are forwarded as well (`resources/list`, `skills/list`).
 

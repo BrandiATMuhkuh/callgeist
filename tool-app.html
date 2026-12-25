@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  /* The tool-app view: a frame for another server's MCP App, nothing else of its own. */
+  html,
+  body {
+    margin: 0;
+    background: transparent;
+    font:
+      14px/1.5 ui-sans-serif,
+      system-ui,
+      sans-serif;
+  }
+  iframe {
+    display: block;
+    width: 100%;
+    height: 360px;
+    border: 0;
+  }
+  p {
+    margin: 0;
+    padding: 16px;
+    color: #5e5d59;
+  }
+  p.failed {
+    color: #b42318;
+  }
+</style>
+<p id="status">Loading app…</p>

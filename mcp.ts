@@ -16,7 +16,7 @@ import { sql } from './db.ts'
 import { listConnections, callTool, openClients, connect, disconnect } from './downstream.ts'
 import { baseURL } from './auth.ts'
 import { skill, skillFile } from './public.ts'
-import { registerResources, extensions } from './resources.ts'
+import { registerResources, extensions, wrap } from './resources.ts'
 
 // Clients that show an icon for the server (connector lists) read it from here.
 const info = {
@@ -163,12 +163,22 @@ const appRows = {
 }
 const summary = ({ html, ...app }: App) => ({ ...app, ...(html && { html: true }) })
 
+// MCP Apps of connected servers: open_tool_app runs such a tool and shows Callgeist's tool-app
+// view, which loads the server's ui:// page into a nested frame and hosts it (tool-app-view.ts).
+const toolAppUri = 'ui://callgeist/tool-app.html'
+const toolApp = () => bundle('./tool-app.html', './tool-app-view.ts')
+// What a proxied tool says about its MCP App (_meta.ui, MCP Apps 2026).
+const uiOf = (tool: Tool) => tool._meta?.ui as { resourceUri?: string; visibility?: string[] } | undefined
+// Tools only the app may call (visibility without 'model') stay out of the AI's search.
+const forModel = (tool: Tool) => uiOf(tool)?.visibility?.includes('model') ?? true
+
 // ---- Tools from the user's connected servers ----
 const searchTool: Tool = {
   name: 'search_tools',
   description:
     'Search every tool behind Callgeist, including servers connected after this chat started. ' +
-    'Returns names, descriptions and input schemas; run a result with call_tool. An empty query lists all names.',
+    'Returns names, descriptions and input schemas; run a result with call_tool. An empty query lists all names. ' +
+    'Results with app: true have an interactive app: run those with open_tool_app so the user sees it.',
   inputSchema: {
     type: 'object',
     properties: { query: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 50, default: 10 } },
@@ -183,6 +193,15 @@ const callToolTool: Tool = {
     required: ['name'],
     properties: { name: { type: 'string' }, arguments: { type: 'object', additionalProperties: true } },
   },
+}
+
+const openToolAppTool: Tool = {
+  name: 'open_tool_app',
+  description:
+    'Run a tool of a connected server that has an app (app: true in search_tools) and show that app to the user. ' +
+    'Same arguments as call_tool; the result is the same too.',
+  inputSchema: callToolTool.inputSchema,
+  _meta: { ui: { resourceUri: toolAppUri } },
 }
 
 type Connection = Awaited<ReturnType<typeof listConnections>>[number]
@@ -380,7 +399,7 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
   })
 
   function search(args?: Record<string, unknown>) {
-    const all = proxiedTools(connections)
+    const all = proxiedTools(connections).filter(forModel)
     const words = String(args?.query ?? '')
       .toLowerCase()
       .split(/[\s_]+/)
@@ -401,6 +420,7 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
         name: tool.name,
         description: tool.description,
         inputSchema: tool.inputSchema,
+        ...(uiOf(tool)?.resourceUri && { app: true }),
       })),
     })
   }
@@ -414,6 +434,20 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
       return await callTool(userId, prefix, name.slice(split + 2), args)
     } catch (e) {
       return failure(name + ': ' + errorText(e))
+    }
+  }
+
+  // Run a connected server's app tool; the result names the app page for the tool-app view.
+  async function openToolApp(args?: Record<string, unknown>) {
+    const name = String(args?.name ?? '')
+    const tool = proxiedTools(connections).find((t) => t.name === name)
+    const resourceUri = tool && uiOf(tool)?.resourceUri
+    if (!tool || !resourceUri) return failure(name + ' has no app. Use call_tool.')
+    const result = await invoke(name, args?.arguments as Record<string, unknown> | undefined)
+    const prefix = name.slice(0, name.indexOf('__'))
+    return {
+      ...result,
+      _meta: { ...result._meta, 'callgeist.com/app': { tool: name, prefix, uri: wrap(prefix, resourceUri) } },
     }
   }
 
@@ -471,11 +505,19 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
         failures: Object.fromEntries(connections.filter((c) => c.error).map((c) => [c.prefix, c.error])),
       },
     },
-    tools: [searchTool, callToolTool, ...setupTools, ...appTools, ...(explorer ? proxiedTools(connections) : [])],
+    tools: [
+      searchTool,
+      callToolTool,
+      openToolAppTool,
+      ...setupTools,
+      ...appTools,
+      ...(explorer ? proxiedTools(connections) : []),
+    ],
   }))
   server.setRequestHandler('tools/call', async ({ params }, ctx) => {
     const { name, arguments: args } = params
     if (name === searchTool.name) return search(args)
+    if (name === openToolAppTool.name) return openToolApp(args)
     if (name === callToolTool.name) {
       if (typeof args?.name !== 'string') return failure('call_tool needs a tool name')
       if (appSchemas[args.name])
@@ -507,7 +549,8 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
       const handler = rest.pop() as Handler
       forward.setRequestHandler(method, ...rest, async (request: Scoped, ...more: unknown[]) => {
         const uri = request?.params?.uri ?? request?.uri
-        if (uri === viewerUri || uri === serversUri || uri === skill.uri) return handler(request, ...more)
+        if (uri === viewerUri || uri === serversUri || uri === toolAppUri || uri === skill.uri)
+          return handler(request, ...more)
         const only = prefixOf(uri)
         const live = await openClients(userId, only ? [only] : undefined)
         for (const [prefix, client] of live.clients) sources.set(prefix, client)
@@ -544,7 +587,50 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
       }
     },
   }
-  registerResources(scoped, sources, () => true, [viewerEntry, serversEntry], { skill, file: skillFile })
+  // The tool-app view hosts other servers' app pages in a nested frame, which inherits this page's
+  // content security policy, so it allows what those pages declare (_meta.ui.csp) together.
+  const toolAppEntry = {
+    resource: { uri: toolAppUri, name: 'Callgeist tool app', mimeType: viewerMime },
+    async read() {
+      const pages = connections.flatMap((c) =>
+        c.tools.flatMap((t: Tool) => (uiOf(t)?.resourceUri ? [[c.prefix, uiOf(t)!.resourceUri!] as const] : [])),
+      )
+      const csp: Record<string, Set<string>> = {}
+      if (pages.length) {
+        const live = await openClients(userId, [...new Set(pages.map(([prefix]) => prefix))])
+        try {
+          for (const [prefix, uri] of new Map(
+            pages.map(([prefix, uri]) => [prefix + '\n' + uri, [prefix, uri]]),
+          ).values()) {
+            const read = await live.clients
+              .get(prefix)
+              ?.readResource({ uri })
+              .catch(() => undefined)
+            for (const content of read?.contents ?? []) {
+              const declared = (content._meta?.ui as { csp?: Record<string, string[]> } | undefined)?.csp ?? {}
+              for (const [kind, domains] of Object.entries(declared))
+                if (Array.isArray(domains)) for (const d of domains) (csp[kind] ??= new Set()).add(d)
+            }
+          }
+        } finally {
+          await live.close()
+        }
+      }
+      return {
+        contents: [
+          {
+            uri: toolAppUri,
+            mimeType: viewerMime,
+            text: await toolApp(),
+            _meta: {
+              ui: { csp: Object.fromEntries(Object.entries(csp).map(([k, v]) => [k, [...v]])), prefersBorder: true },
+            },
+          },
+        ],
+      }
+    },
+  }
+  registerResources(scoped, sources, () => true, [viewerEntry, serversEntry, toolAppEntry], { skill, file: skillFile })
   return server
 }
 
