@@ -4,7 +4,7 @@ Callgeist is a hosted MCP server that combines many MCP servers behind one link 
 
 ## Connect your AI
 
-Callgeist's MCP link is **{{BASE}}/mcp** (streamable HTTP, OAuth 2.1). The first time, your AI opens a Callgeist login: log in with a passkey or your account key, or create a free account (no email; you get an account key, keep it in a password manager). Then you allow the AI's access.
+Callgeist's MCP link is **{{BASE}}/mcp** (streamable HTTP, OAuth 2.1). The first time, your AI opens a Callgeist login: log in with Google, a passkey or your account key, or create a free account (no email; you get an account key, keep it in a password manager). Then you allow the AI's access.
 
 | AI                            | How                                                                                               |
 | ----------------------------- | ------------------------------------------------------------------------------------------------- |
@@ -88,9 +88,9 @@ Choose **OAuth** and leave the advanced OAuth settings as ChatGPT discovered the
 
 AI login windows often open without your saved browser data, so Callgeist does not recognise you. Choose **Yes, log in**, then use your passkey or your account key. If you created an account by mistake, nothing is lost: choose **Log in to it instead** on the key screen. If you already used both accounts, open **Settings → Merge accounts** in the one you keep and enter a key of the other: its servers, apps and passkeys move over.
 
-### Account key or passkey?
+### Google, account key or passkey?
 
-An **account key** (`cg_…`) logs you in anywhere: no email, no password. A **passkey** adds Touch ID / Face ID login on a device. You never need both, but you can have several of each: in Settings, **Add key** makes another key (for example one per password manager), and each key is listed by its first letters so you can remove one you no longer trust. Your last way to log in can't be removed. Keep at least one key in a password manager; nobody can recover a lost key.
+An **account key** (`cg_…`) logs you in anywhere: no email, no password. A **passkey** adds Touch ID / Face ID login on a device. You never need both, but you can have several of each: in Settings, **Add key** makes another key (for example one per password manager), and each key is listed by its first letters so you can remove one you no longer trust. **Link Google** in Settings lets you log in with your Google account too; Callgeist stores only Google's account ID, no email. Your last way to log in can't be removed. Keep at least one key in a password manager; nobody can recover a lost key.
 
 ### Codex or Claude Code: "authentication required"
 

@@ -10,7 +10,7 @@
 import { requireMcpAuth } from '@better-auth/mcp'
 import { getMigrations } from 'better-auth/db/migration'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
-import { auth, baseURL, resource } from './auth.ts'
+import { auth, baseURL, providers, resource } from './auth.ts'
 import {
   addKey,
   emailFor,
@@ -363,6 +363,8 @@ Bun.serve({
     '/apps/:id': home,
     '/developer': developer,
     '/login': login,
+    // Which outside logins are set up, so the login page shows only those buttons.
+    '/login/options': () => json(providers),
     '/consent': consent,
     '/account/create': {
       POST: secure(async () => {
@@ -403,6 +405,9 @@ Bun.serve({
           clients,
           installLinks,
           passkeys,
+          providers,
+          linked:
+            await sql`SELECT providerId AS provider, createdAt FROM account WHERE userId = ${user.id} AND providerId != 'credential'`,
           keys: (await listKeys(user.id)).map((k) => ({
             id: k.id,
             label: keyLabel(user.email.split('@')[0], k.hint),
@@ -467,6 +472,9 @@ Bun.serve({
             { passkeys: number }[]
           >`SELECT count(*) AS passkeys FROM passkey WHERE userId = ${other}`
           await tx`UPDATE passkey SET userId = ${user.id} WHERE userId = ${other}`
+          // Its Google login comes along, unless this account already has one.
+          await tx`UPDATE account SET userId = ${user.id} WHERE userId = ${other} AND providerId != 'credential'
+            AND providerId NOT IN (SELECT providerId FROM account WHERE userId = ${user.id})`
           for (const table of ['cg_pending_login', 'cg_account_key'])
             await tx.unsafe(`DELETE FROM ${table} WHERE user_id = ?`, [other])
           for (const table of ['oauthConsent', 'oauthRefreshToken', 'oauthAccessToken', 'session', 'account'])

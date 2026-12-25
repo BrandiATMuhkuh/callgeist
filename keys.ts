@@ -79,6 +79,7 @@ export const listKeys = (userId: string) =>
 
 export async function loginCount(userId: string) {
   const [{ n }] = await sql<{ n: number }[]>`
-    SELECT (SELECT count(*) FROM cg_account_key WHERE user_id = ${userId}) + (SELECT count(*) FROM passkey WHERE userId = ${userId}) AS n`
+    SELECT (SELECT count(*) FROM cg_account_key WHERE user_id = ${userId}) + (SELECT count(*) FROM passkey WHERE userId = ${userId}) +
+      (SELECT count(*) FROM account WHERE userId = ${userId} AND providerId != 'credential') AS n`
   return Number(n)
 }

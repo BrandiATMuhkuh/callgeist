@@ -102,6 +102,26 @@
   margin-top: 16px;
 }
 
+/* Google */
+.btn.google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: #fff;
+  color: var(--fg);
+  border: 1px solid var(--input);
+  margin-bottom: 10px;
+}
+.btn.google:hover {
+  background: var(--bg-soft, #f7f5f0);
+}
+.btn.google .g {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
 /* Passkeys */
 .btn.passkey {
   display: flex;

@@ -9,6 +9,9 @@ params.delete('login')
 const next = /^\/(?!\/)/.test(params.get('next') ?? '') ? params.get('next') : null
 params.delete('new')
 params.delete('next')
+// Google sends people back here with ?error=… when its login didn't work.
+const googleError = params.get('error')
+params.delete('error')
 const oauthQuery = params.toString() || undefined
 
 async function post<T = unknown>(url: string, body: unknown): Promise<T> {
@@ -85,6 +88,50 @@ if (passkeysWork()) {
     }
   }
 } else $('#key').autofocus = true
+
+// Google: a Google login opens the account linked to it, or makes a new one.
+async function continueWithGoogle(error: HTMLElement) {
+  error.textContent = ''
+  try {
+    const back = location.pathname + location.search.replace(/([?&])error=[^&]*&?/, '$1')
+    const result = await post<{ url: string }>('/api/auth/sign-in/social', {
+      provider: 'google',
+      callbackURL: next ?? '/connections',
+      errorCallbackURL: back,
+      oauth_query: oauthQuery,
+    })
+    try {
+      localStorage.setItem('callgeist-has-account', '1')
+    } catch {
+      /* storage blocked (private mode): only a hint */
+    }
+    location.href = result.url
+  } catch (e) {
+    error.textContent = e instanceof Error ? e.message : String(e)
+  }
+}
+fetch('/login/options')
+  .then((r) => r.json() as Promise<{ google?: boolean }>)
+  .then(({ google }) => {
+    if (!google) return
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-google]')) {
+      button.hidden = false
+      const error = button.closest('#createView') ? $('#createError') : $('#loginError')
+      button.onclick = () => continueWithGoogle(error)
+    }
+    $('#loginIntro').textContent = $('#loginIntro').textContent.replace(
+      'Log in with a passkey',
+      'Log in with Google, a passkey',
+    )
+  })
+  .catch(() => {
+    /* no Google button then */
+  })
+if (googleError)
+  $('#loginError').textContent =
+    googleError === 'account_already_linked_to_different_user'
+      ? 'That Google account belongs to another Callgeist account.'
+      : 'Google login did not work. Try again, or use a passkey or your account key.'
 
 $('#loginView').onsubmit = async (event) => {
   event.preventDefault()

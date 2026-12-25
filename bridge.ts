@@ -34,6 +34,8 @@ interface Account {
   installLinks: Record<string, string>
   passkeys?: Passkey[]
   keys?: AccountKey[]
+  providers?: { google?: boolean }
+  linked?: { provider: string; createdAt: Time }[]
 }
 interface AccountKey {
   id: string
@@ -108,7 +110,7 @@ async function post<T = unknown>(url: string, body?: unknown): Promise<T> {
     body: JSON.stringify(body ?? {}),
   })
   const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw Error(data.error ?? response.statusText)
+  if (!response.ok) throw Error(data.error ?? data.message ?? response.statusText)
   return data
 }
 
@@ -602,11 +604,59 @@ async function refreshAccount() {
   if (response.ok) account = await response.json()
 }
 // Account keys of this account: listed by their first letters, each with Remove.
+// Every way to log in: keys, passkeys and linked logins (Google). The last one can't go.
+const loginTotal = () => (account.keys ?? []).length + (account.passkeys ?? []).length + (account.linked ?? []).length
+
+function showGoogle() {
+  const row = $('#googleRow')
+  row.hidden = !account.providers?.google
+  if (row.hidden) return
+  const linked = account.linked?.find((l) => l.provider === 'google')
+  const button = $<HTMLButtonElement>('#googleButton')
+  button.disabled = false
+  button.title = ''
+  if (linked) {
+    $('#googleInfo').textContent = 'Linked ' + when(linked.createdAt) + '. Log in with your Google account.'
+    button.textContent = 'Remove Google'
+    if (loginTotal() <= 1) {
+      button.disabled = true
+      button.title = 'Your last way to log in. Add a passkey or a key first.'
+    }
+    button.onclick = async () => {
+      if (!confirm('Remove Google login? You can link it again later.')) return
+      try {
+        await post('/api/auth/unlink-account', { providerId: 'google' })
+        await refreshAccount()
+        showKeys()
+        showPasskeys()
+        toast('Google login removed')
+      } catch (e) {
+        toast(errorText(e), true)
+      }
+    }
+  } else {
+    $('#googleInfo').textContent = 'Log in with your Google account too. Callgeist keeps no email.'
+    button.textContent = 'Link Google'
+    button.onclick = async () => {
+      try {
+        const { url } = await post<{ url: string }>('/api/auth/link-social', {
+          provider: 'google',
+          callbackURL: '/settings?linked=google',
+          errorCallbackURL: '/settings',
+        })
+        location.href = url
+      } catch (e) {
+        toast(errorText(e), true)
+      }
+    }
+  }
+}
+
 function showKeys() {
   const rows = $('#keyRows')
   rows.replaceChildren()
   const keys = account.keys ?? []
-  const logins = keys.length + (account.passkeys ?? []).length
+  const logins = loginTotal()
   for (const key of keys) {
     const row = el(rows, 'div', '', 'row sub')
     const main = el(row, 'div', '', 'main')
@@ -634,7 +684,9 @@ function showKeys() {
       }
     }
   }
+  showGoogle()
 }
+
 function showPasskeys() {
   const rows = $('#passkeyRows')
   rows.replaceChildren()
@@ -642,7 +694,7 @@ function showPasskeys() {
   $('#passkeyInfo').textContent = keys.length
     ? `${keys.length} saved. Log in with Touch ID, Face ID or Windows Hello.`
     : 'Log in with Touch ID, Face ID or Windows Hello instead of a key.'
-  const logins = keys.length + (account.keys ?? []).length
+  const logins = loginTotal()
   for (const key of keys) {
     const row = el(rows, 'div', '', 'row sub')
     const main = el(row, 'div', '', 'main')
@@ -712,6 +764,18 @@ function showSettings() {
   $('#accountId').textContent = account.account + ' · created ' + when(account.createdAt)
   showPasskeys()
   showKeys()
+  // Back from Google (Link Google in Settings).
+  const query = new URLSearchParams(location.search)
+  if (query.get('linked') === 'google') toast('Google is linked. You can log in with it now.')
+  const error = query.get('error')
+  if (error)
+    toast(
+      error === 'account_already_linked_to_different_user'
+        ? 'That Google account belongs to another Callgeist account. Log in with it there and use Merge accounts.'
+        : 'Linking Google did not work. Try again.',
+      true,
+    )
+  if (query.size) history.replaceState(null, '', '/settings')
 
   const list = $('#clientList')
   list.replaceChildren()

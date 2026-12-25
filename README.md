@@ -25,15 +25,16 @@ For production: `bun run start` (or `bun index.ts`) with `NODE_ENV=production`.
 
 All variables are optional. Copy `.env.example` to `.env` (Bun loads it on its own) or set them in your host.
 
-| Variable                   | Default                                  |                                                                          |
-| -------------------------- | ---------------------------------------- | ------------------------------------------------------------------------ |
-| `CALLGEIST_URL`            | `http://localhost:4400`                  | Public address, e.g. `https://callgeist.example.com`                     |
-| `CALLGEIST_DATA`           | `./data`                                 | Folder for the SQLite database and the generated secret                  |
-| `CALLGEIST_SIGNUPS`        | on                                       | `off` stops new accounts; existing keys keep working                     |
-| `PORT`                     | from `CALLGEIST_URL`                     | Listen port                                                              |
-| `HOST`                     | `127.0.0.1` on localhost, else `0.0.0.0` | Listen address                                                           |
-| `BETTER_AUTH_SECRET`       | generated into `CALLGEIST_DATA`          | Also encrypts the stored tokens: keep it, back it up                     |
-| `CALLGEIST_ALLOW_LOOPBACK` | off                                      | `1` lets the server reach MCP servers on localhost. For local tests only |
+| Variable                                   | Default                                  |                                                                                    |
+| ------------------------------------------ | ---------------------------------------- | ---------------------------------------------------------------------------------- |
+| `CALLGEIST_URL`                            | `http://localhost:4400`                  | Public address, e.g. `https://callgeist.example.com`                               |
+| `CALLGEIST_DATA`                           | `./data`                                 | Folder for the SQLite database and the generated secret                            |
+| `CALLGEIST_SIGNUPS`                        | on                                       | `off` stops new accounts; existing keys keep working                               |
+| `PORT`                                     | from `CALLGEIST_URL`                     | Listen port                                                                        |
+| `HOST`                                     | `127.0.0.1` on localhost, else `0.0.0.0` | Listen address                                                                     |
+| `BETTER_AUTH_SECRET`                       | generated into `CALLGEIST_DATA`          | Also encrypts the stored tokens: keep it, back it up                               |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | unset (no Google login)                  | A Google OAuth web client; redirect URI `<CALLGEIST_URL>/api/auth/callback/google` |
+| `CALLGEIST_ALLOW_LOOPBACK`                 | off                                      | `1` lets the server reach MCP servers on localhost. For local tests only           |
 
 Everything lives in one SQLite file. Back up `CALLGEIST_DATA` and you have backed up the server. Never commit `data/` or `.env`.
 
