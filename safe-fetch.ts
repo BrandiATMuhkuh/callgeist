@@ -19,7 +19,7 @@ async function checkedAddresses(hostname: string) {
     if (!allowed(literal.canonical)) throw new TypeError('Blocked: ' + hostname + ' is not a public address')
     return [literal.canonical]
   }
-  const addresses = (await Bun.dns.lookup(hostname)).map(a => a.address)
+  const addresses = (await Bun.dns.lookup(hostname)).map((a) => a.address)
   if (!addresses.length) throw new TypeError('No DNS addresses for ' + hostname)
   for (const address of addresses) {
     if (!allowed(address)) throw new TypeError('Blocked: ' + hostname + ' resolves to a non-public address')
@@ -27,14 +27,22 @@ async function checkedAddresses(hostname: string) {
   return [...new Set(addresses)].sort((a, b) => Number(a.includes(':')) - Number(b.includes(':')))
 }
 // Errors where nothing reached the server, so the next address may be tried.
-const unreachable = new Set<unknown>(['EHOSTUNREACH', 'ENETUNREACH', 'ECONNREFUSED', 'ETIMEDOUT', 'ConnectionRefused', 'ConnectionClosed'])
+const unreachable = new Set<unknown>([
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'ECONNREFUSED',
+  'ETIMEDOUT',
+  'ConnectionRefused',
+  'ConnectionClosed',
+])
 
 export async function safeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const req = new Request(input, init)
   const url = new URL(req.url)
   const hostname = url.hostname.replace(/^\[|\]$/g, '')
   const local = allowLoopback && ['localhost', '127.0.0.1'].includes(hostname)
-  if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) throw new TypeError('Only HTTPS URLs are allowed: ' + url.origin)
+  if (url.protocol !== 'https:' && !(local && url.protocol === 'http:'))
+    throw new TypeError('Only HTTPS URLs are allowed: ' + url.origin)
 
   // Send the request to a checked address; Host and TLS name stay the real hostname.
   const addresses = await checkedAddresses(hostname)
@@ -46,10 +54,12 @@ export async function safeFetch(input: RequestInfo | URL, init?: RequestInit): P
     target.hostname = address.includes(':') ? `[${address}]` : address
     try {
       return await fetch(target, {
-        method: req.method, headers, body,
+        method: req.method,
+        headers,
+        body,
         signal: init?.signal ?? req.signal,
         redirect: 'manual',
-        ...(url.protocol === 'https:' && { tls: { serverName: hostname } })
+        ...(url.protocol === 'https:' && { tls: { serverName: hostname } }),
       })
     } catch (e) {
       const code = typeof e === 'object' && e !== null && 'code' in e ? e.code : undefined

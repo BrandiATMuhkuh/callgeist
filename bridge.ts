@@ -10,18 +10,52 @@ import { publicServers } from './public-servers.ts'
 
 // What /account/info, /app and list_apps answer.
 type Time = string | number
-interface Client { id: string, name: string, allowedAt: Time, lastUsed: Time | null }
-interface Passkey { id: string, name: string | null, deviceType: string, backedUp: boolean | number, createdAt: Time }
-interface Account { account: string, createdAt: Time, mcpUrl: string, clients: Client[], installLinks: Record<string, string>, passkeys?: Passkey[] }
-interface Provider { url: string, version?: string }
-interface DiscoveredTool { name: string, _meta?: { ui?: { resourceUri?: string } } }
-interface Discovery { providers: Record<string, Provider>, failures: Record<string, string>, tools: DiscoveredTool[], mcpUrl: string, version?: string }
-interface AppSummary { id: string, title: string, tools: string[] }
-type PublicServer = typeof publicServers[number]
+interface Client {
+  id: string
+  name: string
+  allowedAt: Time
+  lastUsed: Time | null
+}
+interface Passkey {
+  id: string
+  name: string | null
+  deviceType: string
+  backedUp: boolean | number
+  createdAt: Time
+}
+interface Account {
+  account: string
+  createdAt: Time
+  mcpUrl: string
+  clients: Client[]
+  installLinks: Record<string, string>
+  passkeys?: Passkey[]
+}
+interface Provider {
+  url: string
+  version?: string
+}
+interface DiscoveredTool {
+  name: string
+  _meta?: { ui?: { resourceUri?: string } }
+}
+interface Discovery {
+  providers: Record<string, Provider>
+  failures: Record<string, string>
+  tools: DiscoveredTool[]
+  mcpUrl: string
+  version?: string
+}
+interface AppSummary {
+  id: string
+  title: string
+  tools: string[]
+}
+type PublicServer = (typeof publicServers)[number]
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector(selector) as T
-const pretty = (name: string) => name ? name.charAt(0).toUpperCase() + name.slice(1) : ''
-const errorText = (e: unknown) => e instanceof Error ? e.message : String(e)
+const pretty = (name: string) => (name ? name.charAt(0).toUpperCase() + name.slice(1) : '')
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 function el<K extends keyof HTMLElementTagNameMap>(parent: Element | null, tag: K, text?: string, className?: string) {
   const node = document.createElement(tag)
@@ -52,11 +86,17 @@ async function copy(button: HTMLElement, text: string) {
   await navigator.clipboard.writeText(text)
   const label = button.textContent
   button.textContent = 'Copied'
-  setTimeout(() => { button.textContent = label }, 1500)
+  setTimeout(() => {
+    button.textContent = label
+  }, 1500)
 }
 
 async function post<T = unknown>(url: string, body?: unknown): Promise<T> {
-  const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) })
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body ?? {}),
+  })
   const data = await response.json().catch(() => ({}))
   if (!response.ok) throw Error(data.error ?? response.statusText)
   return data
@@ -74,17 +114,19 @@ async function tool(name: string, args: Record<string, unknown> = {}) {
   return result
 }
 
-for (const close of document.querySelectorAll<HTMLElement>('[data-close]')) close.onclick = () => close.closest('dialog')!.close()
+for (const close of document.querySelectorAll<HTMLElement>('[data-close]'))
+  close.onclick = () => close.closest('dialog')!.close()
 
 // ---------- Start: who is this, which page ----------
 
 let discovery: Discovery | undefined // { providers, failures, tools, mcpUrl }
-let account: Account   // { account, createdAt, mcpUrl, clients }
+let account: Account // { account, createdAt, mcpUrl, clients }
 
 async function start() {
   const response = await fetch('/account/info')
   if (response.status === 401) {
-    if (location.pathname !== '/') return location.replace('/login?' + new URLSearchParams({ login: '', next: location.pathname + location.search }))
+    if (location.pathname !== '/')
+      return location.replace('/login?' + new URLSearchParams({ login: '', next: location.pathname + location.search }))
     $('#guestNav').hidden = false
     $('#landing').hidden = false
     if (new URLSearchParams(location.search).has('from')) {
@@ -96,7 +138,11 @@ async function start() {
     return
   }
   account = await response.json()
-  try { localStorage.setItem('callgeist-has-account', '1') } catch { /* storage blocked (private mode): only a hint */ }
+  try {
+    localStorage.setItem('callgeist-has-account', '1')
+  } catch {
+    /* storage blocked (private mode): only a hint */
+  }
   $('#appNav').hidden = false
   $('#userNav').hidden = false
   document.body.classList.add('signed-in')
@@ -125,7 +171,10 @@ async function show() {
   if (page === 'settings') showSettings()
 }
 
-start().catch(e => { document.body.classList.remove('loading'); toast(errorText(e), true) })
+start().catch((e) => {
+  document.body.classList.remove('loading')
+  toast(errorText(e), true)
+})
 
 // The tool list comes from the user's own MCP connection (it reaches every connected service).
 async function loadDiscovery(fresh = false) {
@@ -140,7 +189,7 @@ const connected = (d: Pick<Discovery, 'providers'>) => Object.entries(d.provider
 
 // ---------- Apps ----------
 
-const titleOf = (prefix: string) => publicServers.find(p => p.prefix === prefix)?.name ?? pretty(prefix)
+const titleOf = (prefix: string) => publicServers.find((p) => p.prefix === prefix)?.name ?? pretty(prefix)
 
 async function showApps() {
   const grid = $('#appGrid')
@@ -156,7 +205,9 @@ async function showApps() {
       el(card, 'h3', app.title)
       sourcesLine(el(card, 'p', '', 'uses app-sources'), app)
     }
-  } catch (e) { $('#appsError').textContent = errorText(e) }
+  } catch (e) {
+    $('#appsError').textContent = errorText(e)
+  }
 }
 
 let activeBridge: AppBridge | undefined
@@ -168,11 +219,12 @@ async function showApp(id: string) {
   try {
     const d = await loadDiscovery()
     const initial = await tool('open_app', { id })
-    const definition: { id: string, title: string } = JSON.parse((initial.content[0] as TextContent).text)
+    const definition: { id: string; title: string } = JSON.parse((initial.content[0] as TextContent).text)
     $('#appTitle').textContent = definition.title
     document.title = definition.title + ' · Callgeist'
     // open_app always names its UI resource; a missing one throws here as before.
-    const uri = (d.tools.find(t => t.name === 'open_app') as { _meta: { ui: { resourceUri: string } } })._meta.ui.resourceUri
+    const uri = (d.tools.find((t) => t.name === 'open_app') as { _meta: { ui: { resourceUri: string } } })._meta.ui
+      .resourceUri
     const response = await fetch('/read', { method: 'POST', body: JSON.stringify({ uri }) })
     if (!response.ok) throw Error(await response.text())
     const [resource]: { text: string }[] = await response.json()
@@ -181,34 +233,69 @@ async function showApp(id: string) {
     frame.sandbox = 'allow-scripts'
     frame.title = definition.title
     view.replaceChildren(frame)
-    const bridge = new AppBridge(null, { name: 'callgeist', version: '1' }, { serverTools: {} }, { hostContext: { theme: hostTheme, styles: hostStyles as McpUiHostStyles } })
+    const bridge = new AppBridge(
+      null,
+      { name: 'callgeist', version: '1' },
+      { serverTools: {} },
+      { hostContext: { theme: hostTheme, styles: hostStyles as McpUiHostStyles } },
+    )
     activeBridge = bridge
-    bridge.oncalltool = params => {
+    bridge.oncalltool = (params) => {
       // Apps may call any proxied tool, through standard MCP Apps tools/call.
       if (params.name.includes('__') || params.name === 'search_tools') {
-        return call({ name: 'call_app_tool', arguments: { id: definition.id, name: params.name, arguments: params.arguments ?? {} } })
+        return call({
+          name: 'call_app_tool',
+          arguments: { id: definition.id, name: params.name, arguments: params.arguments ?? {} },
+        })
       }
-      if (!['run_app_panel', 'get_app_html', 'call_app_tool'].includes(params.name) || params.arguments?.id !== definition.id) throw Error('Invalid app call: ' + params.name)
+      if (
+        !['run_app_panel', 'get_app_html', 'call_app_tool'].includes(params.name) ||
+        params.arguments?.id !== definition.id
+      )
+        throw Error('Invalid app call: ' + params.name)
       return call(params)
     }
-    bridge.onsizechange = ({ height }) => { if (height) frame.style.height = (height + 12) + 'px' }
+    bridge.onsizechange = ({ height }) => {
+      if (height) frame.style.height = height + 12 + 'px'
+    }
     bridge.oninitialized = async () => {
       await bridge.sendToolInput({ arguments: { id: definition.id } })
       await bridge.sendToolResult(initial)
     }
     await bridge.connect(new PostMessageTransport(frame.contentWindow!, frame.contentWindow!))
     frame.srcdoc = resource.text
-  } catch (e) { $('#appError').textContent = errorText(e) }
+  } catch (e) {
+    $('#appError').textContent = errorText(e)
+  }
 }
 
 // ---------- Connections ----------
 
 // The logo of a well-known AI client (Claude, ChatGPT, Codex…); a letter for others.
-const aiBrands: [RegExp, string][] = [[/claude code/i, 'claude-code'], [/claude/i, 'claude'], [/codex/i, 'codex'], [/chatgpt|openai/i, 'chatgpt'], [/cursor/i, 'cursor'], [/visual studio code|vs ?code/i, 'vscode'], [/gemini/i, 'gemini'], [/copilot/i, 'copilot']]
+const aiBrands: [RegExp, string][] = [
+  [/claude code/i, 'claude-code'],
+  [/claude/i, 'claude'],
+  [/codex/i, 'codex'],
+  [/chatgpt|openai/i, 'chatgpt'],
+  [/cursor/i, 'cursor'],
+  [/visual studio code|vs ?code/i, 'vscode'],
+  [/gemini/i, 'gemini'],
+  [/copilot/i, 'copilot'],
+]
 function aiIcon(parent: Element, name: string, className = 'ico') {
   const brand = aiBrands.find(([pattern]) => pattern.test(name))?.[1]
-  const box = el(parent, 'span', brand ? '' : name.trim().charAt(0).toUpperCase(), className + (brand ? ' brand-ico' : ''))
-  if (brand) { const img = new Image(); img.alt = ''; img.src = '/brand/' + brand + '.svg'; box.append(img) }
+  const box = el(
+    parent,
+    'span',
+    brand ? '' : name.trim().charAt(0).toUpperCase(),
+    className + (brand ? ' brand-ico' : ''),
+  )
+  if (brand) {
+    const img = new Image()
+    img.alt = ''
+    img.src = '/brand/' + brand + '.svg'
+    box.append(img)
+  }
   return box
 }
 
@@ -217,7 +304,9 @@ function serverIcon(parent: Element, prefix: string, url: string) {
   const box = el(parent, 'span', titleOf(prefix).charAt(0), 'ico')
   const img = new Image()
   img.alt = ''
-  img.onload = () => { if (img.naturalWidth > 1) box.replaceChildren(img) }
+  img.onload = () => {
+    if (img.naturalWidth > 1) box.replaceChildren(img)
+  }
   img.src = '/server-icon/' + encodeURIComponent(new URL(url).hostname)
   return box
 }
@@ -234,12 +323,14 @@ async function showConnections() {
     $('#toolsLoading').hidden = true
     list.replaceChildren()
     const mine = connected(d)
-    const toolCount = (prefix: string) => (d.tools ?? []).filter(t => t.name.startsWith(prefix + '__')).length
+    const toolCount = (prefix: string) => (d.tools ?? []).filter((t) => t.name.startsWith(prefix + '__')).length
     const failures = Object.keys(d.failures)
 
     // The picture: AIs with access -> Callgeist -> servers.
-    const ai = $('#flowAi'), servers = $('#flowServers')
-    ai.replaceChildren(ai.firstElementChild!); servers.replaceChildren(servers.firstElementChild!)
+    const ai = $('#flowAi'),
+      servers = $('#flowServers')
+    ai.replaceChildren(ai.firstElementChild!)
+    servers.replaceChildren(servers.firstElementChild!)
     for (const client of account.clients.slice(0, 5)) {
       const chip = el(ai, 'div', '', 'chip')
       aiIcon(chip, client.name)
@@ -247,7 +338,8 @@ async function showConnections() {
       el(chip, 'span', client.name.replace(/\s*\(.*\)$/, ''))
     }
     if (!account.clients.length) {
-      const add = el(ai, 'a', '+ Add your AI', 'chip ghost'); add.href = '/settings'
+      const add = el(ai, 'a', '+ Add your AI', 'chip ghost')
+      add.href = '/settings'
     }
     for (const [prefix, provider] of mine.slice(0, 6)) {
       const chip = el(servers, 'div', '', 'chip' + (d.failures[prefix] ? ' bad' : ''))
@@ -260,7 +352,7 @@ async function showConnections() {
     wire($('#myFlow'))
 
     $('#statServers').textContent = String(mine.length)
-    $('#statTools').textContent = String((d.tools ?? []).filter(t => t.name.includes('__')).length)
+    $('#statTools').textContent = String((d.tools ?? []).filter((t) => t.name.includes('__')).length)
     $('#statAi').textContent = String(account.clients.length)
 
     for (const [prefix, provider] of mine) {
@@ -273,7 +365,7 @@ async function showConnections() {
       else el(row, 'span', toolCount(prefix) + ' tools', 'meta')
       el(row, 'button', 'Disconnect', 'btn sm ghost').onclick = () => disconnect(prefix)
     }
-    for (const prefix of failures.filter(p => !mine.some(([m]) => m === p))) {
+    for (const prefix of failures.filter((p) => !mine.some(([m]) => m === p))) {
       const row = el(list, 'div', '', 'row')
       el(row, 'span', titleOf(prefix).charAt(0), 'ico')
       const main = el(row, 'div', '', 'main')
@@ -291,8 +383,12 @@ async function showConnections() {
     $('#stepAi').classList.toggle('done', account.clients.length > 0)
     $('#stepTools').classList.toggle('done', mine.length > 0)
     $('#start').hidden = done === 2
-    requestAnimationFrame(() => { $('#progressBar').style.width = (done / 2 * 100) + '%' })
-  } catch (e) { $('#toolsLoading').textContent = errorText(e) }
+    requestAnimationFrame(() => {
+      $('#progressBar').style.width = (done / 2) * 100 + '%'
+    })
+  } catch (e) {
+    $('#toolsLoading').textContent = errorText(e)
+  }
 
   const query = new URLSearchParams(location.search)
   const name = titleOf(query.get('prefix') ?? '')
@@ -307,9 +403,14 @@ async function showConnections() {
 
 // "Uses" line of an app: each server it calls, with that server's logo.
 async function sourcesLine(line: HTMLElement, app: AppSummary) {
-  const prefixes = [...new Set(app.tools.filter(t => t.includes('__')).map(t => t.split('__')[0]))]
-  if (!prefixes.length) { line.textContent = 'Callgeist'; return }
-  const urls = Object.fromEntries(connected(await loadDiscovery().catch(() => ({ providers: {} }))).map(([prefix, p]) => [prefix, p.url]))
+  const prefixes = [...new Set(app.tools.filter((t) => t.includes('__')).map((t) => t.split('__')[0]))]
+  if (!prefixes.length) {
+    line.textContent = 'Callgeist'
+    return
+  }
+  const urls = Object.fromEntries(
+    connected(await loadDiscovery().catch(() => ({ providers: {} }))).map(([prefix, p]) => [prefix, p.url]),
+  )
   for (const prefix of prefixes) {
     const item = el(line, 'span', '', 'source')
     if (urls[prefix]) serverIcon(item, prefix, urls[prefix])
@@ -331,8 +432,11 @@ async function showRecentApps() {
       el(main, 'b', app.title)
       sourcesLine(el(main, 'span', '', 'app-sources'), app)
     }
-    if (!apps.length) el(box, 'div', 'No apps yet. Ask your AI: “Use Callgeist to build me an app that…”', 'row empty-row')
-  } catch { box.replaceChildren(el(null, 'div', 'Apps could not be loaded.', 'row empty-row')) }
+    if (!apps.length)
+      el(box, 'div', 'No apps yet. Ask your AI: “Use Callgeist to build me an app that…”', 'row empty-row')
+  } catch {
+    box.replaceChildren(el(null, 'div', 'Apps could not be loaded.', 'row empty-row'))
+  }
 }
 
 // Public servers to try: one click adds a server that needs no sign-in.
@@ -344,8 +448,14 @@ function addPublic(server: PublicServer, button: HTMLButtonElement) {
   button.disabled = true
   button.textContent = 'Adding…'
   post<{ redirect?: string }>('/connections/update', { action: 'connect', url: server.url, prefix })
-    .then(({ redirect }) => location.assign(redirect || '/connections?' + new URLSearchParams({ status: 'connected', prefix })))
-    .catch(e => { toast(errorText(e), true); button.disabled = false; button.textContent = 'Add' })
+    .then(({ redirect }) =>
+      location.assign(redirect || '/connections?' + new URLSearchParams({ status: 'connected', prefix })),
+    )
+    .catch((e) => {
+      toast(errorText(e), true)
+      button.disabled = false
+      button.textContent = 'Add'
+    })
 }
 function showPublicServers(mine: [string, Provider][]) {
   const has = (server: PublicServer) => mine.some(([, p]) => sameUrl(p.url, server.url))
@@ -358,19 +468,27 @@ function showPublicServers(mine: [string, Provider][]) {
     serverIcon(top, server.prefix, server.url)
     el(top, 'b', server.name)
     if (added) el(top, 'span', 'Added', 'badge ok')
-    else { const add = el(top, 'button', 'Add', 'btn sm outline'); add.onclick = () => addPublic(server, add) }
+    else {
+      const add = el(top, 'button', 'Add', 'btn sm outline')
+      add.onclick = () => addPublic(server, add)
+    }
     el(card, 'p', server.what)
     const ask = el(card, 'button', server.ask, 'ask')
     ask.title = 'Copy'
-    ask.onclick = () => { navigator.clipboard?.writeText(server.ask).catch(() => {}); toast('Copied. Paste it into your AI.') }
+    ask.onclick = () => {
+      navigator.clipboard?.writeText(server.ask).catch(() => {})
+      toast('Copied. Paste it into your AI.')
+    }
   }
   const quick = $('#tryQuick')
   quick.replaceChildren()
   for (const server of publicServers) {
     const chip = el(quick, 'button', server.name)
     chip.type = 'button'
-    if (has(server)) { chip.disabled = true; chip.title = 'Already added' }
-    else chip.onclick = () => addPublic(server, chip)
+    if (has(server)) {
+      chip.disabled = true
+      chip.title = 'Already added'
+    } else chip.onclick = () => addPublic(server, chip)
   }
 }
 
@@ -379,7 +497,9 @@ async function disconnect(prefix: string) {
   try {
     await post('/connections/update', { action: 'disconnect', prefix })
     location.assign('/connections?' + new URLSearchParams({ status: 'disconnected', prefix }))
-  } catch (e) { toast(errorText(e), true) }
+  } catch (e) {
+    toast(errorText(e), true)
+  }
 }
 
 const endpoint = $<HTMLInputElement>('#endpoint')
@@ -392,10 +512,15 @@ function openAdd() {
   $('#connectError').textContent = ''
   $<HTMLFormElement>('#connectForm').reset()
   prefixEdited = false
-  if (!$('#tryQuick').children.length) loadDiscovery().then(d => showPublicServers(connected(d))).catch(() => {})
+  if (!$('#tryQuick').children.length)
+    loadDiscovery()
+      .then((d) => showPublicServers(connected(d)))
+      .catch(() => {})
   $<HTMLDialogElement>('#connectDialog').showModal()
 }
-function closeDialogs() { for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) dialog.close() }
+function closeDialogs() {
+  for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) dialog.close()
+}
 for (const button of document.querySelectorAll<HTMLElement>('[data-open-add]')) button.onclick = openAdd
 $('#copyAsk').onclick = () => copy($('#copyAsk'), $('#moveAsk').textContent!)
 
@@ -403,7 +528,12 @@ async function connect(url: string, prefix: string, client?: string) {
   $<HTMLButtonElement>('#connect').disabled = true
   $('#connectError').textContent = ''
   try {
-    const { redirect } = await post<{ redirect?: string }>('/connections/update', { action: 'connect', url, prefix, clientId: client })
+    const { redirect } = await post<{ redirect?: string }>('/connections/update', {
+      action: 'connect',
+      url,
+      prefix,
+      clientId: client,
+    })
     location.assign(redirect || '/connections?' + new URLSearchParams({ status: 'connected', prefix }))
   } catch (e) {
     $('#connectError').textContent = errorText(e)
@@ -413,22 +543,42 @@ async function connect(url: string, prefix: string, client?: string) {
 // The short name comes from the link (mcp.linear.app -> linear) until the person edits it.
 function nameFor(link: string) {
   let host
-  try { host = new URL(link).hostname.toLowerCase() } catch { return '' }
+  try {
+    host = new URL(link).hostname.toLowerCase()
+  } catch {
+    return ''
+  }
   const labels = host.split('.')
   const generic = ['co', 'com', 'org', 'net', 'ac', 'gov', 'edu']
-  const main = labels.length > 2 && generic.includes(labels.at(-2)!) ? labels.at(-3) : labels.length > 1 ? labels.at(-2) : labels[0]
-  const base = (main ?? '').replace(/[^a-z0-9-]/g, '').replace(/^-+/, '').slice(0, 24) || 'server'
+  const main =
+    labels.length > 2 && generic.includes(labels.at(-2)!)
+      ? labels.at(-3)
+      : labels.length > 1
+        ? labels.at(-2)
+        : labels[0]
+  const base =
+    (main ?? '')
+      .replace(/[^a-z0-9-]/g, '')
+      .replace(/^-+/, '')
+      .slice(0, 24) || 'server'
   const taken = new Set(Object.keys(discovery?.providers ?? {}))
   let name = base
   for (let n = 2; taken.has(name); n++) name = base + '-' + n
   return name
 }
 let prefixEdited = false
-prefixInput.addEventListener('input', () => { prefixEdited = prefixInput.value !== '' })
-endpoint.addEventListener('input', () => { if (!prefixEdited) prefixInput.value = nameFor(endpoint.value.trim()) })
+prefixInput.addEventListener('input', () => {
+  prefixEdited = prefixInput.value !== ''
+})
+endpoint.addEventListener('input', () => {
+  if (!prefixEdited) prefixInput.value = nameFor(endpoint.value.trim())
+})
 // A field inside the closed "Advanced" section can't show its error, so open the section first.
-for (const field of [prefixInput, clientId]) field.addEventListener('invalid', () => { field.closest('details')?.setAttribute('open', '') })
-$('#connectForm').onsubmit = event => {
+for (const field of [prefixInput, clientId])
+  field.addEventListener('invalid', () => {
+    field.closest('details')?.setAttribute('open', '')
+  })
+$('#connectForm').onsubmit = (event) => {
   event.preventDefault()
   connect(endpoint.value.trim(), prefixInput.value, clientId.value.trim() || undefined)
 }
@@ -444,7 +594,9 @@ function showPasskeys() {
   const rows = $('#passkeyRows')
   rows.replaceChildren()
   const keys = account.passkeys ?? []
-  $('#passkeyInfo').textContent = keys.length ? `${keys.length} saved. Log in with them instead of the key.` : 'Log in with Touch ID, Face ID or Windows Hello instead of the key.'
+  $('#passkeyInfo').textContent = keys.length
+    ? `${keys.length} saved. Log in with them instead of the key.`
+    : 'Log in with Touch ID, Face ID or Windows Hello instead of the key.'
   for (const key of keys) {
     const row = el(rows, 'div', '', 'row sub')
     const main = el(row, 'div', '', 'main')
@@ -453,7 +605,14 @@ function showPasskeys() {
     const remove = el(row, 'button', 'Remove', 'btn sm ghost')
     remove.onclick = async () => {
       if (!confirm('Remove this passkey? You can still log in with your account key.')) return
-      try { await deletePasskey(key.id); await refreshAccount(); showPasskeys(); toast('Passkey removed') } catch (e) { toast(errorText(e), true) }
+      try {
+        await deletePasskey(key.id)
+        await refreshAccount()
+        showPasskeys()
+        toast('Passkey removed')
+      } catch (e) {
+        toast(errorText(e), true)
+      }
     }
   }
   const add = $('#addPasskeySetting')
@@ -462,8 +621,12 @@ function showPasskeys() {
     try {
       const saved = await addPasskey('Callgeist ' + account.account)
       if (!saved) return
-      await refreshAccount(); showPasskeys(); toast('Passkey saved')
-    } catch (e) { toast(errorText(e), true) }
+      await refreshAccount()
+      showPasskeys()
+      toast('Passkey saved')
+    } catch (e) {
+      toast(errorText(e), true)
+    }
   }
 }
 
@@ -471,13 +634,28 @@ function showSettings() {
   const url = account.mcpUrl
   $('#mcpUrl').textContent = url
   $('#copyUrl').onclick = () => copy($('#copyUrl'), url)
-  $('#commands').textContent = 'claude mcp add --transport http callgeist ' + url + '\n\ncodex mcp add callgeist --url ' + url
-  $('#cliCommands').textContent = 'claude mcp add --transport http callgeist ' + url + '\n\ncodex mcp add callgeist --url ' + url + '\ncodex mcp login callgeist\n\ngemini mcp add --transport http callgeist ' + url
-  for (const [id, key] of [['#installCursor', 'cursor'], ['#installVscode', 'vscode'], ['#installLmstudio', 'lmstudio'], ['#installGoose', 'goose']]) $<HTMLAnchorElement>(id).href = account.installLinks[key]
+  $('#commands').textContent =
+    'claude mcp add --transport http callgeist ' + url + '\n\ncodex mcp add callgeist --url ' + url
+  $('#cliCommands').textContent =
+    'claude mcp add --transport http callgeist ' +
+    url +
+    '\n\ncodex mcp add callgeist --url ' +
+    url +
+    '\ncodex mcp login callgeist\n\ngemini mcp add --transport http callgeist ' +
+    url
+  for (const [id, key] of [
+    ['#installCursor', 'cursor'],
+    ['#installVscode', 'vscode'],
+    ['#installLmstudio', 'lmstudio'],
+    ['#installGoose', 'goose'],
+  ])
+    $<HTMLAnchorElement>(id).href = account.installLinks[key]
   for (const tab of document.querySelectorAll<HTMLElement>('[data-tab]')) {
     tab.onclick = () => {
-      for (const other of document.querySelectorAll('[data-tab]')) other.setAttribute('aria-selected', String(other === tab))
-      for (const panel of document.querySelectorAll<HTMLElement>('[data-panel]')) panel.hidden = panel.dataset.panel !== tab.dataset.tab
+      for (const other of document.querySelectorAll('[data-tab]'))
+        other.setAttribute('aria-selected', String(other === tab))
+      for (const panel of document.querySelectorAll<HTMLElement>('[data-panel]'))
+        panel.hidden = panel.dataset.panel !== tab.dataset.tab
     }
   }
   $('#accountId').textContent = account.account + ' · created ' + when(account.createdAt)
@@ -485,7 +663,8 @@ function showSettings() {
 
   const list = $('#clientList')
   list.replaceChildren()
-  if (!account.clients.length) el(list, 'div', 'None yet. Add your link to Claude, ChatGPT or Codex above.', 'row empty-row')
+  if (!account.clients.length)
+    el(list, 'div', 'None yet. Add your link to Claude, ChatGPT or Codex above.', 'row empty-row')
   for (const client of account.clients) {
     const row = el(list, 'div', '', 'row')
     aiIcon(row, client.name)
@@ -497,10 +676,12 @@ function showSettings() {
       if (!confirm('Remove access for ' + client.name + '? It has to ask you again to use Callgeist.')) return
       try {
         await post('/account/clients/remove', { id: client.id })
-        account.clients = account.clients.filter(c => c.id !== client.id)
+        account.clients = account.clients.filter((c) => c.id !== client.id)
         showSettings()
         toast('Access removed')
-      } catch (e) { toast(errorText(e), true) }
+      } catch (e) {
+        toast(errorText(e), true)
+      }
     }
   }
 
@@ -513,15 +694,19 @@ function showSettings() {
     $<HTMLInputElement>('#rotateKey').value = ''
     $<HTMLDialogElement>('#rotateDialog').showModal()
   }
-  $('#rotateForm').onsubmit = async event => {
+  $('#rotateForm').onsubmit = async (event) => {
     event.preventDefault()
     try {
-      const { key } = await post<{ key: string }>('/account/key', { key: $<HTMLInputElement>('#rotateKey').value.trim() })
+      const { key } = await post<{ key: string }>('/account/key', {
+        key: $<HTMLInputElement>('#rotateKey').value.trim(),
+      })
       $('#newKey').textContent = key
       $('#copyNewKey').onclick = () => copy($('#copyNewKey'), key)
       $('#rotateForm').hidden = true
       $('#rotateDone').hidden = false
-    } catch (e) { $('#rotateError').textContent = errorText(e) }
+    } catch (e) {
+      $('#rotateError').textContent = errorText(e)
+    }
   }
 
   $('#openDelete').onclick = () => {
@@ -529,11 +714,13 @@ function showSettings() {
     $<HTMLInputElement>('#deleteKey').value = ''
     $<HTMLDialogElement>('#deleteDialog').showModal()
   }
-  $('#deleteForm').onsubmit = async event => {
+  $('#deleteForm').onsubmit = async (event) => {
     event.preventDefault()
     try {
       await post('/account/delete', { key: $<HTMLInputElement>('#deleteKey').value.trim() })
       location.assign('/')
-    } catch (e) { $('#deleteError').textContent = errorText(e) }
+    } catch (e) {
+      $('#deleteError').textContent = errorText(e)
+    }
   }
 }

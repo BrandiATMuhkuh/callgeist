@@ -28,6 +28,6 @@ export const hostStyles = {
     '--border-radius-sm': '4px',
     '--border-radius-md': '6px',
     '--border-radius-lg': '8px',
-    '--border-width-regular': '1px'
-  }
+    '--border-width-regular': '1px',
+  },
 }

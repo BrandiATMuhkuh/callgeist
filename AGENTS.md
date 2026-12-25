@@ -6,23 +6,23 @@ Instructions for AI agents (and people) working on Callgeist.
 
 **Use Bun for everything Bun can do.** Before adding a package, a tool or a `node:` import, check whether Bun 1.5 already has it. It usually does. A new dependency needs a reason that Bun can't cover; say it in the commit message.
 
-| Need | Use | Not |
-|---|---|---|
-| Run TypeScript | `bun index.ts` (no build step, `.ts` everywhere, no `.js` source files) | tsc, ts-node, tsx |
-| Type check | `bun check` (reads `tsconfig.json`, whole project) | tsc, typescript package |
-| Lint | `bun lint` (`--fix`, `--type-aware`) | eslint, oxlint |
-| Format | `bun fmt` (`--check` in CI) | prettier |
-| Test | `bun test` | jest, vitest |
-| HTTP server, routes, WebSockets | `Bun.serve` with `routes` | express, hono, ws |
-| Web UI | HTML imports in `Bun.serve` (Bun bundles the page's `.ts` and CSS) | vite, webpack |
-| Bundling | `Bun.build` | esbuild, rollup |
-| Database | `bun:sqlite` / `Bun.sql` | better-sqlite3, pg, knex |
-| Passwords, hashing | `Bun.password`, `Bun.hash`, Web Crypto | bcrypt, node:crypto |
-| Files | `Bun.file`, `Bun.write` | fs |
-| Shell | `` Bun.$`…` `` | execa, child_process |
-| `.env` | Loaded by Bun automatically | dotenv |
-| Single binary | `bun compile` (experimental) | pkg, nexe |
-| Packages | `bun install`, `bun add`, `bunx` | npm, npx, yarn, pnpm |
+| Need                            | Use                                                                     | Not                      |
+| ------------------------------- | ----------------------------------------------------------------------- | ------------------------ |
+| Run TypeScript                  | `bun index.ts` (no build step, `.ts` everywhere, no `.js` source files) | tsc, ts-node, tsx        |
+| Type check                      | `bun check` (reads `tsconfig.json`, whole project)                      | tsc, typescript package  |
+| Lint                            | `bun lint` (`--fix`, `--type-aware`)                                    | eslint, oxlint           |
+| Format                          | `bun fmt` (`--check` in CI)                                             | prettier                 |
+| Test                            | `bun test`                                                              | jest, vitest             |
+| HTTP server, routes, WebSockets | `Bun.serve` with `routes`                                               | express, hono, ws        |
+| Web UI                          | HTML imports in `Bun.serve` (Bun bundles the page's `.ts` and CSS)      | vite, webpack            |
+| Bundling                        | `Bun.build`                                                             | esbuild, rollup          |
+| Database                        | `bun:sqlite` / `Bun.sql`                                                | better-sqlite3, pg, knex |
+| Passwords, hashing              | `Bun.password`, `Bun.hash`, Web Crypto                                  | bcrypt, node:crypto      |
+| Files                           | `Bun.file`, `Bun.write`                                                 | fs                       |
+| Shell                           | `` Bun.$`…` ``                                                          | execa, child_process     |
+| `.env`                          | Loaded by Bun automatically                                             | dotenv                   |
+| Single binary                   | `bun compile` (experimental)                                            | pkg, nexe                |
+| Packages                        | `bun install`, `bun add`, `bunx`                                        | npm, npx, yarn, pnpm     |
 
 Use web standards (`fetch`, `Request`, `Response`, `URL`, Web Crypto, `structuredClone`) where Bun doesn't have its own API. No `node:` imports.
 
@@ -35,6 +35,7 @@ bun install
 bun run dev      # http://localhost:4400, hot reload
 bun check        # type check, must pass
 bun lint
+bun fmt          # format (settings in bunfig.toml)
 bun test
 bun run deploy   # callgeist.com only: smoke test, Railway, live check
 ```

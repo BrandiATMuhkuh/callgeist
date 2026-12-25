@@ -9,7 +9,8 @@ export function draw(flow: HTMLElement | null) {
   const svg = flow.querySelector<SVGSVGElement>('svg.wires')!
   const box = flow.getBoundingClientRect()
   const hub = flow.querySelector('.hub')!.getBoundingClientRect()
-  const hx = hub.left + hub.width / 2 - box.left, hy = hub.top + hub.height / 2 - box.top
+  const hx = hub.left + hub.width / 2 - box.left,
+    hy = hub.top + hub.height / 2 - box.top
   const stacked = getComputedStyle(flow).gridTemplateColumns.split(' ').length === 1
   svg.replaceChildren()
   svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`)
@@ -22,14 +23,16 @@ export function draw(flow: HTMLElement | null) {
       x = r.left + r.width / 2 - box.left
       y = (toServer ? r.top : r.bottom) - box.top
       const hubY = toServer ? hub.bottom - box.top : hub.top - box.top
-      d = toServer ? `M${hx},${hubY} C${hx},${(hubY + y) / 2} ${x},${(hubY + y) / 2} ${x},${y}`
-                   : `M${x},${y} C${x},${(y + hubY) / 2} ${hx},${(y + hubY) / 2} ${hx},${hubY}`
+      d = toServer
+        ? `M${hx},${hubY} C${hx},${(hubY + y) / 2} ${x},${(hubY + y) / 2} ${x},${y}`
+        : `M${x},${y} C${x},${(y + hubY) / 2} ${hx},${(y + hubY) / 2} ${hx},${hubY}`
     } else {
       x = (toServer ? r.left : r.right) - box.left
       y = r.top + r.height / 2 - box.top
       const hubX = toServer ? hub.right - box.left : hub.left - box.left
-      d = toServer ? `M${hubX},${hy} C${(hubX + x) / 2},${hy} ${(hubX + x) / 2},${y} ${x},${y}`
-                   : `M${x},${y} C${(x + hubX) / 2},${y} ${(x + hubX) / 2},${hy} ${hubX},${hy}`
+      d = toServer
+        ? `M${hubX},${hy} C${(hubX + x) / 2},${hy} ${(hubX + x) / 2},${y} ${x},${y}`
+        : `M${x},${y} C${(x + hubX) / 2},${y} ${(x + hubX) / 2},${hy} ${hubX},${hy}`
     }
     const wire = document.createElementNS(ns, 'path')
     wire.setAttribute('d', d)
@@ -65,12 +68,16 @@ export function wire(flow: HTMLElement | null) {
 wire(document.getElementById('flow'))
 import './stream.ts'
 
-const reveal = new IntersectionObserver(entries => {
-  for (const entry of entries) if (entry.isIntersecting) {
-    entry.target.classList.add('in')
-    reveal.unobserve(entry.target)
-  }
-}, { rootMargin: '0px 0px -10% 0px' })
+const reveal = new IntersectionObserver(
+  (entries) => {
+    for (const entry of entries)
+      if (entry.isIntersecting) {
+        entry.target.classList.add('in')
+        reveal.unobserve(entry.target)
+      }
+  },
+  { rootMargin: '0px 0px -10% 0px' },
+)
 document.querySelectorAll<HTMLElement>('.reveal').forEach((el, n) => {
   el.style.transitionDelay = (n % 4) * 70 + 'ms'
   reveal.observe(el)
@@ -84,7 +91,11 @@ if (connect) {
   const config = btoa(JSON.stringify({ url }))
   const hint = document.getElementById('connectHint')!
   const copy = async (text: string, note?: string) => {
-    try { await navigator.clipboard.writeText(text) } catch { /* clipboard denied: the hint still shows */ }
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      /* clipboard denied: the hint still shows */
+    }
     if (note) hint.innerHTML = note
   }
   const pick = (id: string, note: string) => {
@@ -92,22 +103,46 @@ if (connect) {
     hint.innerHTML = note
   }
   document.getElementById('heroUrl')!.textContent = url
-  document.getElementById('heroCopy')!.onclick = async event => {
+  document.getElementById('heroCopy')!.onclick = async (event) => {
     await copy(url)
     const button = event.target as HTMLElement // the clicked Copy button
     button.textContent = 'Copied'
-    setTimeout(() => { button.textContent = 'Copy' }, 1600)
+    setTimeout(() => {
+      button.textContent = 'Copy'
+    }, 1600)
   }
   // getElementById can't say these are links.
-  ;(document.getElementById('toCursor') as HTMLAnchorElement).href = 'cursor://anysphere.cursor-deeplink/mcp/install?' + new URLSearchParams({ name: 'callgeist', config })
-  ;(document.getElementById('toVscode') as HTMLAnchorElement).href = 'https://vscode.dev/redirect?url=' + encodeURIComponent('vscode:mcp/install?' + encodeURIComponent(JSON.stringify({ name: 'callgeist', type: 'http', url })))
-  document.getElementById('toClaude')!.onclick = () => { copy(url); pick('toClaude', '<b>Link copied.</b> In Claude: <b>Add custom connector</b>, paste it, click Connect. You create your account in the sign-in window.') }
-  document.getElementById('toChatgpt')!.onclick = () => { copy(url); pick('toChatgpt', '<b>Link copied.</b> In ChatGPT: <b>+ Add custom MCP server</b>, paste it. You create your account in the sign-in window.') }
-  document.getElementById('toCursor')!.onclick = () => pick('toCursor', 'Opens Cursor and adds Callgeist. Cursor then asks you to sign in or create an account.')
-  document.getElementById('toVscode')!.onclick = () => pick('toVscode', 'Opens VS Code and adds Callgeist. It then asks you to sign in or create an account.')
+  ;(document.getElementById('toCursor') as HTMLAnchorElement).href =
+    'cursor://anysphere.cursor-deeplink/mcp/install?' + new URLSearchParams({ name: 'callgeist', config })
+  ;(document.getElementById('toVscode') as HTMLAnchorElement).href =
+    'https://vscode.dev/redirect?url=' +
+    encodeURIComponent(
+      'vscode:mcp/install?' + encodeURIComponent(JSON.stringify({ name: 'callgeist', type: 'http', url })),
+    )
+  document.getElementById('toClaude')!.onclick = () => {
+    copy(url)
+    pick(
+      'toClaude',
+      '<b>Link copied.</b> In Claude: <b>Add custom connector</b>, paste it, click Connect. You create your account in the sign-in window.',
+    )
+  }
+  document.getElementById('toChatgpt')!.onclick = () => {
+    copy(url)
+    pick(
+      'toChatgpt',
+      '<b>Link copied.</b> In ChatGPT: <b>+ Add custom MCP server</b>, paste it. You create your account in the sign-in window.',
+    )
+  }
+  document.getElementById('toCursor')!.onclick = () =>
+    pick('toCursor', 'Opens Cursor and adds Callgeist. Cursor then asks you to sign in or create an account.')
+  document.getElementById('toVscode')!.onclick = () =>
+    pick('toVscode', 'Opens VS Code and adds Callgeist. It then asks you to sign in or create an account.')
   document.getElementById('toCode')!.onclick = () => {
     const command = `claude mcp add --transport http callgeist ${url}`
-    copy(command, `<b>Command copied.</b> Run <code>${command}</code>, then <code>/mcp</code> in Claude Code to sign in.`)
+    copy(
+      command,
+      `<b>Command copied.</b> Run <code>${command}</code>, then <code>/mcp</code> in Claude Code to sign in.`,
+    )
     pick('toCode', hint.innerHTML)
   }
 }

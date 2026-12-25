@@ -1,0 +1,5 @@
+[fmt]
+# Same style as the code was written in: no semicolons, single quotes, long lines.
+printWidth = 120
+semi = false
+singleQuote = true

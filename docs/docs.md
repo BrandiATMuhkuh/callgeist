@@ -6,18 +6,18 @@ Callgeist is a hosted MCP server that combines many MCP servers behind one link 
 
 Callgeist's MCP link is **{{BASE}}/mcp** (streamable HTTP, OAuth 2.1). The first time, your AI opens a Callgeist login: log in with a passkey or your account key, or create a free account (no email; you get one key, keep it in a password manager). Then you allow the AI's access.
 
-| AI | How |
-| --- | --- |
-| Claude (web, desktop, mobile) | Settings → Connectors → Add custom connector → paste {{BASE}}/mcp |
-| ChatGPT | On chatgpt.com: Plugins → Add → Add custom MCP server → paste {{BASE}}/mcp, Authentication: OAuth |
-| Claude Code | `claude mcp add --transport http callgeist {{BASE}}/mcp` |
-| Codex | `codex mcp add callgeist --url {{BASE}}/mcp` then `codex mcp login callgeist` |
-| Gemini CLI | `gemini mcp add --transport http callgeist {{BASE}}/mcp` |
-| Cursor | [Add to Cursor]({{CURSOR}}) |
-| VS Code | [Add to VS Code]({{VSCODE}}) |
-| LM Studio | [Add to LM Studio]({{LMSTUDIO}}) |
-| Goose | [Add to Goose]({{GOOSE}}) |
-| Zed | settings: `"context_servers": { "callgeist": { "url": "{{BASE}}/mcp" } }` |
+| AI                            | How                                                                                               |
+| ----------------------------- | ------------------------------------------------------------------------------------------------- |
+| Claude (web, desktop, mobile) | Settings → Connectors → Add custom connector → paste {{BASE}}/mcp                                 |
+| ChatGPT                       | On chatgpt.com: Plugins → Add → Add custom MCP server → paste {{BASE}}/mcp, Authentication: OAuth |
+| Claude Code                   | `claude mcp add --transport http callgeist {{BASE}}/mcp`                                          |
+| Codex                         | `codex mcp add callgeist --url {{BASE}}/mcp` then `codex mcp login callgeist`                     |
+| Gemini CLI                    | `gemini mcp add --transport http callgeist {{BASE}}/mcp`                                          |
+| Cursor                        | [Add to Cursor]({{CURSOR}})                                                                       |
+| VS Code                       | [Add to VS Code]({{VSCODE}})                                                                      |
+| LM Studio                     | [Add to LM Studio]({{LMSTUDIO}})                                                                  |
+| Goose                         | [Add to Goose]({{GOOSE}})                                                                         |
+| Zed                           | settings: `"context_servers": { "callgeist": { "url": "{{BASE}}/mcp" } }`                         |
 
 Add only Callgeist to your AI. Every other MCP server goes into Callgeist, so all your AIs share them.
 
@@ -33,18 +33,18 @@ Remote (https) MCP servers only. Local command (stdio) servers cannot run in Cal
 
 These work without signing in. Add them with one click on the website (Connections → Try with public servers), or paste the link into Add server:
 
-| Server | Link | Good for |
-| --- | --- | --- |
-| Microsoft Learn | `https://learn.microsoft.com/api/mcp` | Microsoft docs and code samples |
-| AWS Knowledge | `https://knowledge-mcp.global.api.aws` | AWS docs, which regions have which service |
-| DeepWiki | `https://mcp.deepwiki.com/mcp` | Questions about any public GitHub repo |
-| Context7 | `https://mcp.context7.com/mcp` | Current docs for code libraries |
-| Cloudflare Docs | `https://docs.mcp.cloudflare.com/mcp` | The Cloudflare docs |
-| Exa | `https://mcp.exa.ai/mcp` | Web search and reading pages |
-| Hugging Face | `https://huggingface.co/mcp` | Models and datasets |
-| GitMCP | `https://gitmcp.io/docs` | Docs and code of any GitHub project |
+| Server          | Link                                   | Good for                                   |
+| --------------- | -------------------------------------- | ------------------------------------------ |
+| Microsoft Learn | `https://learn.microsoft.com/api/mcp`  | Microsoft docs and code samples            |
+| AWS Knowledge   | `https://knowledge-mcp.global.api.aws` | AWS docs, which regions have which service |
+| DeepWiki        | `https://mcp.deepwiki.com/mcp`         | Questions about any public GitHub repo     |
+| Context7        | `https://mcp.context7.com/mcp`         | Current docs for code libraries            |
+| Cloudflare Docs | `https://docs.mcp.cloudflare.com/mcp`  | The Cloudflare docs                        |
+| Exa             | `https://mcp.exa.ai/mcp`               | Web search and reading pages               |
+| Hugging Face    | `https://huggingface.co/mcp`           | Models and datasets                        |
+| GitMCP          | `https://gitmcp.io/docs`               | Docs and code of any GitHub project        |
 
-They are run by others and free services can add limits. Then ask your AI, for example: "Build me a Callgeist app that compares how AWS and Microsoft document serverless functions." 
+They are run by others and free services can add limits. Then ask your AI, for example: "Build me a Callgeist app that compares how AWS and Microsoft document serverless functions."
 
 ## Build apps
 
@@ -52,14 +52,14 @@ Ask your AI for an app across your servers: "Build me a Callgeist app that shows
 
 ## MCP tools
 
-| Tool | What it does |
-| --- | --- |
-| `search_tools` | Search every tool of every connected server; returns names, descriptions and input schemas. |
-| `call_tool` | Run a tool by name (`<server>__<tool>`). |
-| `list_servers` | Connected servers with status and tool count (opens the Servers app). |
-| `add_server` | Add a remote MCP server by URL; asks the user to sign in when needed. |
-| `remove_server` | Disconnect a server and delete its stored sign-in. |
-| `create_app`, `update_app`, `open_app`, `list_apps`, `get_app`, `delete_app` | Save, edit, show and manage apps. |
+| Tool                                                                         | What it does                                                                                |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `search_tools`                                                               | Search every tool of every connected server; returns names, descriptions and input schemas. |
+| `call_tool`                                                                  | Run a tool by name (`<server>__<tool>`).                                                    |
+| `list_servers`                                                               | Connected servers with status and tool count (opens the Servers app).                       |
+| `add_server`                                                                 | Add a remote MCP server by URL; asks the user to sign in when needed.                       |
+| `remove_server`                                                              | Disconnect a server and delete its stored sign-in.                                          |
+| `create_app`, `update_app`, `open_app`, `list_apps`, `get_app`, `delete_app` | Save, edit, show and manage apps.                                                           |
 
 Resources and skills published by your servers are forwarded as well (`resources/list`, `skills/list`).
 

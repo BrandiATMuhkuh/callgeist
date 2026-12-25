@@ -2,7 +2,13 @@
 // signed-in user. Clients get a fixed tool set (search_tools, call_tool, server setup, apps)
 // that reaches every tool of the user's connected servers; the explorer page
 // additionally lists the proxied tools themselves.
-import { Server, createMcpHandler, inputRequired, inputResponse, CLIENT_CAPABILITIES_META_KEY } from '@modelcontextprotocol/server'
+import {
+  Server,
+  createMcpHandler,
+  inputRequired,
+  inputResponse,
+  CLIENT_CAPABILITIES_META_KEY,
+} from '@modelcontextprotocol/server'
 import type { CallToolResult, ClientCapabilities, ServerContext, Tool } from '@modelcontextprotocol/server'
 import type { Client } from '@modelcontextprotocol/client'
 import { z } from 'zod'
@@ -14,16 +20,21 @@ import { registerResources, extensions } from './resources.ts'
 
 // Clients that show an icon for the server (connector lists) read it from here.
 const info = {
-  name: 'callgeist', title: 'Callgeist', version: '0.1.0', websiteUrl: baseURL,
+  name: 'callgeist',
+  title: 'Callgeist',
+  version: '0.1.0',
+  websiteUrl: baseURL,
   icons: [
     { src: baseURL + '/icons/icon-512.png', mimeType: 'image/png', sizes: ['512x512'] },
     { src: baseURL + '/icons/icon-180.png', mimeType: 'image/png', sizes: ['180x180'] },
-    { src: baseURL + '/icons/icon-32.png', mimeType: 'image/png', sizes: ['32x32'] }
-  ]
+    { src: baseURL + '/icons/icon-32.png', mimeType: 'image/png', sizes: ['32x32'] },
+  ],
 }
-const text = (value: unknown): CallToolResult => ({ content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value) }] })
+const text = (value: unknown): CallToolResult => ({
+  content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value) }],
+})
 const failure = (message: string): CallToolResult => ({ ...text(message), isError: true })
-const errorText = (e: unknown) => e instanceof Error ? e.message : String(e)
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 // ---- Apps (stored per user) ----
 const viewerUri = 'ui://callgeist/apps.html'
@@ -33,11 +44,25 @@ const viewerMime = 'text/html;profile=mcp-app'
 const bundles = new Map<string, Promise<string>>()
 function bundle(htmlFile: string, scriptFile: string) {
   let page = bundles.get(htmlFile)
-  if (!page) bundles.set(htmlFile, page = (async () => {
-    const built = await Bun.build({ entrypoints: [new URL(scriptFile, import.meta.url).pathname], target: 'browser', format: 'iife', minify: true })
-    if (!built.success) throw Error('Could not bundle ' + scriptFile + ': ' + built.logs.join('\n'))
-    return (await Bun.file(new URL(htmlFile, import.meta.url)).text()) + '<script>' + await built.outputs[0].text() + '</script>'
-  })())
+  if (!page)
+    bundles.set(
+      htmlFile,
+      (page = (async () => {
+        const built = await Bun.build({
+          entrypoints: [new URL(scriptFile, import.meta.url).pathname],
+          target: 'browser',
+          format: 'iife',
+          minify: true,
+        })
+        if (!built.success) throw Error('Could not bundle ' + scriptFile + ': ' + built.logs.join('\n'))
+        return (
+          (await Bun.file(new URL(htmlFile, import.meta.url)).text()) +
+          '<script>' +
+          (await built.outputs[0].text()) +
+          '</script>'
+        )
+      })()),
+    )
   return page
 }
 const viewer = () => bundle('./app.html', './app-view.ts')
@@ -46,114 +71,179 @@ const serversUri = 'ui://callgeist/servers.html'
 const servers = () => bundle('./servers.html', './servers-view.ts')
 const appId = z.uuid()
 const title = z.string().trim().min(1).max(100)
-const panel = z.strictObject({ title: title.optional(), tool: z.string().min(1), arguments: z.record(z.string(), z.json()).optional() })
+const panel = z.strictObject({
+  title: title.optional(),
+  tool: z.string().min(1),
+  arguments: z.record(z.string(), z.json()).optional(),
+})
 const html = z.string().min(1).max(500_000)
-const definition = z.strictObject({
-  title,
-  panels: z.array(panel).max(24).optional().describe('Simple mode: one card per saved tool call.'),
-  html: html.optional().describe('Custom mode: a self-contained HTML document (inline <style>/<script>, no external URLs). '
-    + 'Scripts call `await callgeist.callTool(name, args)` (returns the MCP result; `callgeist.json(result)` parses it). '
-    + 'Standard MCP Apps tools/call also works. Any Callgeist tool may be called; credentials stay on the server. '
-    + 'Style it with the MCP Apps host variables so it matches Callgeist (light warm ivory, flat, 1px borders): var(--color-background-primary|secondary|tertiary), '
-    + 'var(--color-text-primary|secondary|tertiary|success|danger|warning), var(--color-border-primary|secondary), var(--font-sans), var(--font-mono), var(--border-radius-md|lg). '
-    + 'They are already set on :root, with the page background and font.'),
-  tools: z.array(z.string()).max(64).optional().describe('Optional: tools the HTML uses, for documentation.')
-}).refine(a => a.panels?.length || a.html, 'Provide panels or html.')
+const definition = z
+  .strictObject({
+    title,
+    panels: z.array(panel).max(24).optional().describe('Simple mode: one card per saved tool call.'),
+    html: html
+      .optional()
+      .describe(
+        'Custom mode: a self-contained HTML document (inline <style>/<script>, no external URLs). ' +
+          'Scripts call `await callgeist.callTool(name, args)` (returns the MCP result; `callgeist.json(result)` parses it). ' +
+          'Standard MCP Apps tools/call also works. Any Callgeist tool may be called; credentials stay on the server. ' +
+          'Style it with the MCP Apps host variables so it matches Callgeist (light warm ivory, flat, 1px borders): var(--color-background-primary|secondary|tertiary), ' +
+          'var(--color-text-primary|secondary|tertiary|success|danger|warning), var(--color-border-primary|secondary), var(--font-sans), var(--font-mono), var(--border-radius-md|lg). ' +
+          'They are already set on :root, with the page background and font.',
+      ),
+    tools: z.array(z.string()).max(64).optional().describe('Optional: tools the HTML uses, for documentation.'),
+  })
+  .refine((a) => a.panels?.length || a.html, 'Provide panels or html.')
 type AppDefinition = z.output<typeof definition>
 type App = AppDefinition & { id: string }
 // What the app tools take; each schema checks the fields of its own tool.
-interface AppInput extends Partial<AppDefinition> { id?: string, index?: number, name?: string, arguments?: Record<string, unknown> }
+interface AppInput extends Partial<AppDefinition> {
+  id?: string
+  index?: number
+  name?: string
+  arguments?: Record<string, unknown>
+}
 const appSchemas: Record<string, z.ZodType<AppInput>> = {
   create_app: definition,
   list_apps: z.strictObject({}),
   open_app: z.strictObject({ id: appId }),
   get_app: z.strictObject({ id: appId }),
-  update_app: z.strictObject({ id: appId, title: title.optional(), panels: z.array(panel).max(24).optional(), html: html.optional(), tools: z.array(z.string()).max(64).optional() }),
+  update_app: z.strictObject({
+    id: appId,
+    title: title.optional(),
+    panels: z.array(panel).max(24).optional(),
+    html: html.optional(),
+    tools: z.array(z.string()).max(64).optional(),
+  }),
   delete_app: z.strictObject({ id: appId }),
   run_app_panel: z.strictObject({ id: appId, index: z.int().nonnegative() }),
   get_app_html: z.strictObject({ id: appId }),
-  call_app_tool: z.strictObject({ id: appId, name: z.string().min(1), arguments: z.record(z.string(), z.json()).optional() })
+  call_app_tool: z.strictObject({
+    id: appId,
+    name: z.string().min(1),
+    arguments: z.record(z.string(), z.json()).optional(),
+  }),
 }
 const appDescriptions: Record<string, string> = {
-  create_app: 'Save and display an MCP App that can use any tool in Callgeist: panels (one saved tool call each) or a custom HTML app.',
+  create_app:
+    'Save and display an MCP App that can use any tool in Callgeist: panels (one saved tool call each) or a custom HTML app.',
   list_apps: 'List saved apps and IDs.',
   open_app: 'Display a saved app.',
-  get_app: 'Read an app\'s full definition, including its HTML, so it can be edited.',
+  get_app: "Read an app's full definition, including its HTML, so it can be edited.",
   update_app: 'Edit an app and display it. Pass only the fields to change; each replaces the saved value.',
   delete_app: 'Delete an app.',
   run_app_panel: 'Run one saved panel.',
-  get_app_html: 'Load a custom app\'s HTML.',
-  call_app_tool: 'Call any Callgeist tool from inside an app.'
+  get_app_html: "Load a custom app's HTML.",
+  call_app_tool: 'Call any Callgeist tool from inside an app.',
 }
 // z.toJSONSchema can't tell that an object schema gives type: 'object', which Tool needs.
 const toInputSchema = (schema: z.ZodType) => z.toJSONSchema(schema, { io: 'input' }) as Tool['inputSchema']
 const appOnly = new Set(['run_app_panel', 'get_app_html', 'call_app_tool'])
 const appTools = Object.entries(appSchemas).map(([name, schema]) => ({
-  name, description: appDescriptions[name], inputSchema: toInputSchema(schema),
+  name,
+  description: appDescriptions[name],
+  inputSchema: toInputSchema(schema),
   ...(['create_app', 'open_app', 'update_app'].includes(name) && { _meta: { ui: { resourceUri: viewerUri } } }),
-  ...(appOnly.has(name) && { _meta: { ui: { visibility: ['app'] } } })
+  ...(appOnly.has(name) && { _meta: { ui: { visibility: ['app'] } } }),
 }))
-interface AppRow { id: string, definition: string }
+interface AppRow {
+  id: string
+  definition: string
+}
 const appRows = {
-  list: async (userId: string): Promise<AppRow[]> => await sql`SELECT id, definition FROM cg_app WHERE user_id = ${userId}`,
-  get: async (userId: string, id: string): Promise<Pick<AppRow, 'definition'> | undefined> => (await sql`SELECT definition FROM cg_app WHERE user_id = ${userId} AND id = ${id}`)[0],
-  put: async (userId: string, id: string, definition: string) => await sql`
+  list: async (userId: string): Promise<AppRow[]> =>
+    await sql`SELECT id, definition FROM cg_app WHERE user_id = ${userId}`,
+  get: async (userId: string, id: string): Promise<Pick<AppRow, 'definition'> | undefined> =>
+    (await sql`SELECT definition FROM cg_app WHERE user_id = ${userId} AND id = ${id}`)[0],
+  put: async (userId: string, id: string, definition: string) =>
+    await sql`
     INSERT INTO cg_app (user_id, id, definition, updated_at) VALUES (${userId}, ${id}, ${definition}, ${Date.now()})
     ON CONFLICT (user_id, id) DO UPDATE SET definition = excluded.definition, updated_at = excluded.updated_at`,
-  remove: async (userId: string, id: string) => await sql`DELETE FROM cg_app WHERE user_id = ${userId} AND id = ${id}`
+  remove: async (userId: string, id: string) => await sql`DELETE FROM cg_app WHERE user_id = ${userId} AND id = ${id}`,
 }
 const summary = ({ html, ...app }: App) => ({ ...app, ...(html && { html: true }) })
 
 // ---- Tools from the user's connected servers ----
 const searchTool: Tool = {
   name: 'search_tools',
-  description: 'Search every tool behind Callgeist, including servers connected after this chat started. '
-    + 'Returns names, descriptions and input schemas; run a result with call_tool. An empty query lists all names.',
-  inputSchema: { type: 'object', properties: { query: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 50, default: 10 } } }
+  description:
+    'Search every tool behind Callgeist, including servers connected after this chat started. ' +
+    'Returns names, descriptions and input schemas; run a result with call_tool. An empty query lists all names.',
+  inputSchema: {
+    type: 'object',
+    properties: { query: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 50, default: 10 } },
+  },
 }
 const callToolTool: Tool = {
   name: 'call_tool',
-  description: 'Call any Callgeist tool by its full name (from search_tools), e.g. linear__list_issues. May have side effects.',
-  inputSchema: { type: 'object', required: ['name'], properties: { name: { type: 'string' }, arguments: { type: 'object', additionalProperties: true } } }
+  description:
+    'Call any Callgeist tool by its full name (from search_tools), e.g. linear__list_issues. May have side effects.',
+  inputSchema: {
+    type: 'object',
+    required: ['name'],
+    properties: { name: { type: 'string' }, arguments: { type: 'object', additionalProperties: true } },
+  },
 }
 
 type Connection = Awaited<ReturnType<typeof listConnections>>[number]
 function proxiedTools(connections: Connection[]): Tool[] {
-  return connections.flatMap(c => c.tools.map((tool: Tool) => ({ ...tool, name: c.prefix + '__' + tool.name })))
+  return connections.flatMap((c) => c.tools.map((tool: Tool) => ({ ...tool, name: c.prefix + '__' + tool.name })))
 }
 
 // ---- Setup: the AI adds and removes the user's servers (e.g. moving them from local configs) ----
 // What the setup tools take; each schema checks the fields of its own tool.
-interface SetupInput { url?: string, name?: string }
+interface SetupInput {
+  url?: string
+  name?: string
+}
 const setupSchemas: Record<string, z.ZodType<SetupInput>> = {
   add_server: z.strictObject({
-    url: z.string().url().describe('The server\'s remote MCP URL (https).'),
-    name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,30}$/).optional().describe('Short lowercase name; tools appear as <name>__<tool>. Defaults to a name from the URL.')
+    url: z.string().url().describe("The server's remote MCP URL (https)."),
+    name: z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9-]{0,30}$/)
+      .optional()
+      .describe('Short lowercase name; tools appear as <name>__<tool>. Defaults to a name from the URL.'),
   }),
   list_servers: z.strictObject({}),
-  remove_server: z.strictObject({ name: z.string().min(1) })
+  remove_server: z.strictObject({ name: z.string().min(1) }),
 }
 const setupDescriptions: Record<string, string> = {
-  add_server: 'Add a remote MCP server to Callgeist, so its tools are reachable through Callgeist (search_tools, call_tool) and from apps, in every AI the user connects. '
-    + 'To move servers the user already uses: read their local MCP configs (Claude Code ~/.claude.json and project .mcp.json, Codex ~/.codex/config.toml, '
-    + 'Cursor ~/.cursor/mcp.json, Claude Desktop claude_desktop_config.json) and add each remote https server, including URLs passed to mcp-remote. '
-    + 'Pass only the URL and a name: never headers, tokens or API keys. Local command (stdio) servers cannot be added; tell the user. '
-    + 'If the result has signInUrl, show it to the user to open in their browser (valid 30 minutes), then call list_servers to confirm. '
-    + 'Once a moved server works here, offer to remove it from the local config so Callgeist is the only MCP server, and ask before editing any file.',
+  add_server:
+    'Add a remote MCP server to Callgeist, so its tools are reachable through Callgeist (search_tools, call_tool) and from apps, in every AI the user connects. ' +
+    'To move servers the user already uses: read their local MCP configs (Claude Code ~/.claude.json and project .mcp.json, Codex ~/.codex/config.toml, ' +
+    'Cursor ~/.cursor/mcp.json, Claude Desktop claude_desktop_config.json) and add each remote https server, including URLs passed to mcp-remote. ' +
+    'Pass only the URL and a name: never headers, tokens or API keys. Local command (stdio) servers cannot be added; tell the user. ' +
+    'If the result has signInUrl, show it to the user to open in their browser (valid 30 minutes), then call list_servers to confirm. ' +
+    'Once a moved server works here, offer to remove it from the local config so Callgeist is the only MCP server, and ask before editing any file.',
   list_servers: 'List the MCP servers connected to Callgeist, with their status and tool count.',
-  remove_server: 'Disconnect a server from Callgeist and delete its stored sign-in. Apps that use it stop working. Confirm with the user first.'
+  remove_server:
+    'Disconnect a server from Callgeist and delete its stored sign-in. Apps that use it stop working. Confirm with the user first.',
 }
 const setupTools = Object.entries(setupSchemas).map(([name, schema]) => ({
-  name, description: setupDescriptions[name], inputSchema: toInputSchema(schema),
+  name,
+  description: setupDescriptions[name],
+  inputSchema: toInputSchema(schema),
   ...(name !== 'remove_server' && { _meta: { ui: { resourceUri: serversUri } } }),
-  annotations: name === 'list_servers' ? { readOnlyHint: true } : name === 'remove_server' ? { destructiveHint: true } : { openWorldHint: true }
+  annotations:
+    name === 'list_servers'
+      ? { readOnlyHint: true }
+      : name === 'remove_server'
+        ? { destructiveHint: true }
+        : { openWorldHint: true },
 }))
 
 // The state add_server hands the client while it waits for a sign-in (MCP multi
 // round-trip requests). It comes back from the client, so it is signed and tied to
 // the user and expires with the sign-in.
 const stateKey = new TextEncoder().encode('callgeist-request-state:' + process.env.BETTER_AUTH_SECRET)
-interface SignInState { user: string, name: string, url: string, signInUrl: string, until: number }
+interface SignInState {
+  user: string
+  name: string
+  url: string
+  signInUrl: string
+  until: number
+}
 const signState = (value: SignInState) => {
   const body = Buffer.from(JSON.stringify(value)).toString('base64url')
   return body + '.' + new Bun.CryptoHasher('sha256', stateKey).update(body).digest('base64url')
@@ -166,16 +256,28 @@ const readState = (token: unknown, userId: string): SignInState | null => {
 }
 
 // clientCapabilities: where 2025-era clients' capabilities are, when the envelope has none.
-async function handleSetup(userId: string, name: string, args: unknown, ctx: ServerContext & { clientCapabilities?: ClientCapabilities }) {
+async function handleSetup(
+  userId: string,
+  name: string,
+  args: unknown,
+  ctx: ServerContext & { clientCapabilities?: ClientCapabilities },
+) {
   const input = setupSchemas[name].parse(args ?? {})
   const connections = await listConnections(userId)
   // Results carry structuredContent for the Servers app, and the same as text for the AI.
   const reply = (value: Record<string, unknown>) => ({ ...text(value), structuredContent: { base: baseURL, ...value } })
-  if (name === 'list_servers') return reply({ servers: connections.map(c => ({
-    name: c.prefix, url: c.url, status: c.error ? 'not working: ' + c.error : 'connected', tools: c.tools.length
-  })) })
+  if (name === 'list_servers')
+    return reply({
+      servers: connections.map((c) => ({
+        name: c.prefix,
+        url: c.url,
+        status: c.error ? 'not working: ' + c.error : 'connected',
+        tools: c.tools.length,
+      })),
+    })
   if (name === 'remove_server') {
-    if (!input.name || !connections.some(c => c.prefix === input.name)) return failure('No server named ' + input.name)
+    if (!input.name || !connections.some((c) => c.prefix === input.name))
+      return failure('No server named ' + input.name)
     await disconnect(userId, input.name)
     return text({ removed: input.name })
   }
@@ -183,35 +285,75 @@ async function handleSetup(userId: string, name: string, args: unknown, ctx: Ser
   // Back from a sign-in prompt: report what happened instead of starting again.
   const waiting = readState(ctx?.mcpReq?.requestState?.() ?? ctx?.mcpReq?.requestState, userId)
   if (waiting) {
-    const done = connections.find(c => c.prefix === waiting.name)
-    if (done) return reply({ status: 'connected', name: done.prefix, url: done.url, note: 'Its tools are now available through search_tools and call_tool.' })
+    const done = connections.find((c) => c.prefix === waiting.name)
+    if (done)
+      return reply({
+        status: 'connected',
+        name: done.prefix,
+        url: done.url,
+        note: 'Its tools are now available through search_tools and call_tool.',
+      })
     const answer = inputResponse(ctx.mcpReq.inputResponses, 'signin')
-    return reply({ status: 'sign-in needed', name: waiting.name, url: waiting.url, signInUrl: waiting.signInUrl,
-      note: (answer.kind === 'elicit' && answer.action === 'accept' ? 'The sign-in has not finished yet. ' : 'The sign-in was not completed. ')
-        + 'The user can still sign in with signInUrl (valid 30 minutes); then call list_servers.' })
+    return reply({
+      status: 'sign-in needed',
+      name: waiting.name,
+      url: waiting.url,
+      signInUrl: waiting.signInUrl,
+      note:
+        (answer.kind === 'elicit' && answer.action === 'accept'
+          ? 'The sign-in has not finished yet. '
+          : 'The sign-in was not completed. ') +
+        'The user can still sign in with signInUrl (valid 30 minutes); then call list_servers.',
+    })
   }
   const clean = (u: string) => u.replace(/\/$/, '')
-  const same = connections.find(c => clean(c.url) === clean(url.origin + url.pathname))
+  const same = connections.find((c) => clean(c.url) === clean(url.origin + url.pathname))
   if (same) return reply({ status: 'already connected', name: same.prefix, url: same.url })
-  const base = input.name ?? ((url.hostname.split('.').at(-2) ?? 'server').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 28) || 'server')
+  const base =
+    input.name ??
+    ((url.hostname.split('.').at(-2) ?? 'server')
+      .toLowerCase()
+      .replace(/[^a-z0-9-]/g, '')
+      .slice(0, 28) ||
+      'server')
   let prefix = base
-  for (let i = 2; connections.some(c => c.prefix === prefix); i++) prefix = base + '-' + i
+  for (let i = 2; connections.some((c) => c.prefix === prefix); i++) prefix = base + '-' + i
   const result = await connect(userId, prefix, url.href)
-  if (result.connected) return reply({ status: 'connected', name: prefix, url: url.href, note: 'Its tools are now available through search_tools and call_tool.' })
+  if (result.connected)
+    return reply({
+      status: 'connected',
+      name: prefix,
+      url: url.href,
+      note: 'Its tools are now available through search_tools and call_tool.',
+    })
   const signInUrl = baseURL + '/connections/sign-in?' + new URLSearchParams({ state: String(result.state) })
   // Clients that can open URLs for the user (URL elicitation) show a sign-in prompt and
   // call again when it is done; others get the link in the result.
   // RequestMetaEnvelope names no keys yet, so say which one is read here.
   const envelope: { [CLIENT_CAPABILITIES_META_KEY]?: ClientCapabilities } | undefined = ctx?.mcpReq?.envelope
   const caps = envelope?.[CLIENT_CAPABILITIES_META_KEY] ?? ctx?.clientCapabilities
-  if (caps?.elicitation?.url) return inputRequired({
-    inputRequests: { signin: inputRequired.elicitUrl({ url: signInUrl, message: `Sign in to ${url.hostname} to connect it to Callgeist.` }) },
-    requestState: signState({ user: userId, name: prefix, url: url.href, signInUrl, until: Date.now() + 30 * 60_000 })
-  })
+  if (caps?.elicitation?.url)
+    return inputRequired({
+      inputRequests: {
+        signin: inputRequired.elicitUrl({
+          url: signInUrl,
+          message: `Sign in to ${url.hostname} to connect it to Callgeist.`,
+        }),
+      },
+      requestState: signState({
+        user: userId,
+        name: prefix,
+        url: url.href,
+        signInUrl,
+        until: Date.now() + 30 * 60_000,
+      }),
+    })
   return reply({
-    status: 'sign-in needed', name: prefix, url: url.href,
+    status: 'sign-in needed',
+    name: prefix,
+    url: url.href,
     signInUrl,
-    note: 'The user signs in with the Sign in button in the Servers app, or by opening signInUrl in a browser where they are logged in to Callgeist. Then call list_servers.'
+    note: 'The user signs in with the Sign in button in the Servers app, or by opening signInUrl in a browser where they are logged in to Callgeist. Then call list_servers.',
   })
 }
 
@@ -223,23 +365,44 @@ function protocolLabel(version: string | null) {
 
 export async function buildServer(userId: string, { explorer = false } = {}) {
   const connections = await listConnections(userId)
-  const instructions = ['Callgeist gives access to every tool of the user\'s connected MCP servers. '
-    + 'Find tools with search_tools (names look like <server>__<tool>, with their input schemas), then run them with call_tool. '
-    + 'Add, list and remove servers with add_server, list_servers and remove_server. When the user wants to move their existing MCP servers to Callgeist, read their local MCP configs and use add_server. '
-    + 'The full guide is the skill skill://callgeist/SKILL.md (also ' + baseURL + '/skills/callgeist/SKILL.md).',
-    ...connections.filter(c => c.instructions).map(c => `## ${c.prefix}\n${c.instructions}`)].join('\n\n')
-  const server = new Server(info, { capabilities: { tools: { listChanged: true }, resources: {}, extensions }, instructions })
+  const instructions = [
+    "Callgeist gives access to every tool of the user's connected MCP servers. " +
+      'Find tools with search_tools (names look like <server>__<tool>, with their input schemas), then run them with call_tool. ' +
+      'Add, list and remove servers with add_server, list_servers and remove_server. When the user wants to move their existing MCP servers to Callgeist, read their local MCP configs and use add_server. ' +
+      'The full guide is the skill skill://callgeist/SKILL.md (also ' +
+      baseURL +
+      '/skills/callgeist/SKILL.md).',
+    ...connections.filter((c) => c.instructions).map((c) => `## ${c.prefix}\n${c.instructions}`),
+  ].join('\n\n')
+  const server = new Server(info, {
+    capabilities: { tools: { listChanged: true }, resources: {}, extensions },
+    instructions,
+  })
 
   function search(args?: Record<string, unknown>) {
     const all = proxiedTools(connections)
-    const words = String(args?.query ?? '').toLowerCase().split(/[\s_]+/).filter(Boolean)
-    if (!words.length) return text({ tools: all.map(t => t.name) })
+    const words = String(args?.query ?? '')
+      .toLowerCase()
+      .split(/[\s_]+/)
+      .filter(Boolean)
+    if (!words.length) return text({ tools: all.map((t) => t.name) })
     const limit = Math.min(Number(args?.limit) || 10, 50)
-    const hits = all.map(tool => {
-      const n = tool.name.toLowerCase(), d = (tool.description ?? '').toLowerCase()
-      return { tool, score: words.reduce((s, w) => s + (n.includes(w) ? 3 : 0) + (d.includes(w) ? 1 : 0), 0) }
-    }).filter(h => h.score).sort((a, b) => b.score - a.score).slice(0, limit)
-    return text({ tools: hits.map(({ tool }) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema })) })
+    const hits = all
+      .map((tool) => {
+        const n = tool.name.toLowerCase(),
+          d = (tool.description ?? '').toLowerCase()
+        return { tool, score: words.reduce((s, w) => s + (n.includes(w) ? 3 : 0) + (d.includes(w) ? 1 : 0), 0) }
+      })
+      .filter((h) => h.score)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit)
+    return text({
+      tools: hits.map(({ tool }) => ({
+        name: tool.name,
+        description: tool.description,
+        inputSchema: tool.inputSchema,
+      })),
+    })
   }
 
   async function invoke(name: string, args?: Record<string, unknown>) {
@@ -247,8 +410,11 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
     const split = name.indexOf('__')
     if (split < 1) return failure('Unknown tool ' + name)
     const prefix = name.slice(0, split)
-    try { return await callTool(userId, prefix, name.slice(split + 2), args) }
-    catch (e) { return failure(name + ': ' + errorText(e)) }
+    try {
+      return await callTool(userId, prefix, name.slice(split + 2), args)
+    } catch (e) {
+      return failure(name + ': ' + errorText(e))
+    }
   }
 
   async function handleApp(name: string, args: unknown) {
@@ -263,17 +429,32 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
       return text(summary({ id, ...valid }))
     }
     if (name === 'create_app') return save(crypto.randomUUID(), input)
-    if (name === 'list_apps') return text((await appRows.list(userId)).map(r => {
-      const app: AppDefinition = JSON.parse(r.definition)
-      return { id: r.id, title: app.title, tools: app.tools ?? [...new Set((app.panels ?? []).map(p => p.tool))] }
-    }).sort((a, b) => a.title.localeCompare(b.title)))
-    const app = input.id && await load(input.id)
+    if (name === 'list_apps')
+      return text(
+        (await appRows.list(userId))
+          .map((r) => {
+            const app: AppDefinition = JSON.parse(r.definition)
+            return {
+              id: r.id,
+              title: app.title,
+              tools: app.tools ?? [...new Set((app.panels ?? []).map((p) => p.tool))],
+            }
+          })
+          .sort((a, b) => a.title.localeCompare(b.title)),
+      )
+    const app = input.id && (await load(input.id))
     if (!app) return failure('Unknown app')
     const { id, ...current } = app
     if (name === 'open_app') return text(summary(app))
     if (name === 'get_app') return text(app)
-    if (name === 'update_app') { const { id: _, ...changes } = input; return save(id, { ...current, ...changes }) }
-    if (name === 'delete_app') { await appRows.remove(userId, id); return text({ deleted: id }) }
+    if (name === 'update_app') {
+      const { id: _, ...changes } = input
+      return save(id, { ...current, ...changes })
+    }
+    if (name === 'delete_app') {
+      await appRows.remove(userId, id)
+      return text({ deleted: id })
+    }
     if (name === 'get_app_html') return app.html ? text({ id, html: app.html }) : failure('Not a custom HTML app')
     if (name === 'call_app_tool') return invoke(input.name ?? '', input.arguments)
     const p = app.panels?.[input.index ?? -1]
@@ -282,33 +463,43 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
 
   server.setRequestHandler('tools/list', async () => ({
     // Same discovery block the local explorer reads: one entry per connected server.
-    _meta: { 'callgeist.com/discovery': {
-      providers: Object.fromEntries(connections.map(c => [c.prefix, { url: c.url, version: protocolLabel(c.protocol) }])),
-      failures: Object.fromEntries(connections.filter(c => c.error).map(c => [c.prefix, c.error]))
-    } },
-    tools: [searchTool, callToolTool, ...setupTools, ...appTools, ...(explorer ? proxiedTools(connections) : [])]
+    _meta: {
+      'callgeist.com/discovery': {
+        providers: Object.fromEntries(
+          connections.map((c) => [c.prefix, { url: c.url, version: protocolLabel(c.protocol) }]),
+        ),
+        failures: Object.fromEntries(connections.filter((c) => c.error).map((c) => [c.prefix, c.error])),
+      },
+    },
+    tools: [searchTool, callToolTool, ...setupTools, ...appTools, ...(explorer ? proxiedTools(connections) : [])],
   }))
   server.setRequestHandler('tools/call', async ({ params }, ctx) => {
     const { name, arguments: args } = params
     if (name === searchTool.name) return search(args)
     if (name === callToolTool.name) {
       if (typeof args?.name !== 'string') return failure('call_tool needs a tool name')
-      if (appSchemas[args.name]) return handleApp(args.name, args.arguments).catch((e: unknown) => failure(errorText(e)))
+      if (appSchemas[args.name])
+        return handleApp(args.name, args.arguments).catch((e: unknown) => failure(errorText(e)))
       // Passed through as given; the target tool checks its arguments.
       return invoke(args.name, args.arguments as Record<string, unknown> | undefined)
     }
     if (appSchemas[name]) return handleApp(name, args).catch((e: unknown) => failure(errorText(e)))
-    if (setupSchemas[name]) return handleSetup(userId, name, args, ctx).catch((e: unknown) => failure(name + ': ' + errorText(e)))
+    if (setupSchemas[name])
+      return handleSetup(userId, name, args, ctx).catch((e: unknown) => failure(name + ': ' + errorText(e)))
     return invoke(name, args)
   })
   // Resources and skills: reuse the local proxy's forwarding (resources.js). Its handlers
   // read from `sources`, which is filled with live downstream clients just for the
   // duration of each request and closed again, so the server stays stateless.
   const sources = new Map<string, Client>()
-  const prefixOf = (uri: string | undefined) => /^(?:skill:\/\/callgeist|callgeist:\/\/resources|callgeist:\/\/instructions)\/([^/]+)/.exec(uri ?? '')?.[1]
+  const prefixOf = (uri: string | undefined) =>
+    /^(?:skill:\/\/callgeist|callgeist:\/\/resources|callgeist:\/\/instructions)\/([^/]+)/.exec(uri ?? '')?.[1]
   // A spec request ({ params: { uri } }) or a custom method's parsed params ({ uri }).
-  type Scoped = { params?: { uri?: string }, uri?: string } | undefined
-  type Handler = (request: Scoped, ...more: unknown[]) => Promise<{ _meta?: { errors?: Record<string, string> } } | undefined>
+  type Scoped = { params?: { uri?: string }; uri?: string } | undefined
+  type Handler = (
+    request: Scoped,
+    ...more: unknown[]
+  ) => Promise<{ _meta?: { errors?: Record<string, string> } } | undefined>
   // The overloads can't be forwarded generically, so the same arguments are passed on as they came.
   const forward: { setRequestHandler(method: string, ...args: unknown[]): void } = server
   const scoped: Pick<Server, 'setRequestHandler'> = {
@@ -329,23 +520,36 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
           await live.close()
         }
       })
-    }
+    },
   }
   const viewerEntry = {
     resource: { uri: viewerUri, name: 'Callgeist app viewer', mimeType: viewerMime },
-    async read() { return { contents: [{ uri: viewerUri, mimeType: viewerMime, text: await viewer() }] } }
+    async read() {
+      return { contents: [{ uri: viewerUri, mimeType: viewerMime, text: await viewer() }] }
+    },
   }
   const serversEntry = {
     resource: { uri: serversUri, name: 'Callgeist servers', mimeType: viewerMime },
     // Server icons come from Callgeist itself (/server-icon/<host>), nothing else loads.
-    async read() { return { contents: [{ uri: serversUri, mimeType: viewerMime, text: await servers(), _meta: { ui: { csp: { resourceDomains: [baseURL] }, prefersBorder: true } } }] } }
+    async read() {
+      return {
+        contents: [
+          {
+            uri: serversUri,
+            mimeType: viewerMime,
+            text: await servers(),
+            _meta: { ui: { csp: { resourceDomains: [baseURL] }, prefersBorder: true } },
+          },
+        ],
+      }
+    },
   }
   registerResources(scoped, sources, () => true, [viewerEntry, serversEntry], { skill, file: skillFile })
   return server
 }
 
 // Stateless HTTP handler (2026-07-28, with stateless fallback for 2025-era clients).
-export const mcpHandler = createMcpHandler(ctx => {
+export const mcpHandler = createMcpHandler((ctx) => {
   const userId = ctx.authInfo?.extra?.userId
   if (!userId || typeof userId !== 'string') throw Error('Missing user')
   return buildServer(userId, { explorer: ctx.authInfo?.extra?.explorer === true })

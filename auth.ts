@@ -21,7 +21,13 @@ export const auth = betterAuth({
   advanced: { ipAddress: { ipAddressHeaders: ['x-real-ip', 'x-forwarded-for'] } },
   // Account keys are long random secrets, so the password rules are about length only.
   // CALLGEIST_SIGNUPS=off: existing account keys keep working, no new accounts can be created.
-  emailAndPassword: { enabled: true, disableSignUp: process.env.CALLGEIST_SIGNUPS === 'off', minPasswordLength: 32, maxPasswordLength: 128, autoSignIn: true },
+  emailAndPassword: {
+    enabled: true,
+    disableSignUp: process.env.CALLGEIST_SIGNUPS === 'off',
+    minPasswordLength: 32,
+    maxPasswordLength: 128,
+    autoSignIn: true,
+  },
   plugins: [
     jwt({ disableSettingJwtHeader: true }),
     mcp({
@@ -32,7 +38,7 @@ export const auth = betterAuth({
       allowDynamicClientRegistration: true,
       allowUnauthenticatedClientRegistration: true,
       clientRegistrationDefaultApplicationType: 'infer',
-      refreshTokenReuseInterval: 0
+      refreshTokenReuseInterval: 0,
     }),
     // Client ID Metadata Documents (MCP 2026-07-28): the client_id is an HTTPS URL to the
     // client's own metadata JSON. The fetcher only reaches public addresses and never follows redirects.
@@ -43,9 +49,9 @@ export const auth = betterAuth({
       rpID: new URL(baseURL).hostname,
       rpName: 'Callgeist',
       origin: baseURL,
-      authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' }
-    })
-  ]
+      authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
+    }),
+  ],
 })
 
 // An account key is `cg_<account>_<secret>`. Underneath it is an ordinary
@@ -53,7 +59,10 @@ export const auth = betterAuth({
 // and rate limiting come from Better Auth. Other sign-in methods can be linked later.
 const keyPattern = /^cg_([a-z0-9]{12})_([A-Za-z0-9_-]{43})$/
 export function newAccountKey() {
-  const account = randomText(9).toLowerCase().replace(/[^a-z0-9]/g, '0').slice(0, 12)
+  const account = randomText(9)
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '0')
+    .slice(0, 12)
   return `cg_${account}_${randomText(32)}`
 }
 export function credentialsFor(accountKey: unknown) {

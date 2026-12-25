@@ -1,42 +1,194 @@
 <!doctype html>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https: data:">
+<meta charset="utf-8" />
+<meta
+  http-equiv="Content-Security-Policy"
+  content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https: data:"
+/>
 <style data-base>
-/* Defaults from Callgeist's host style variables; the host overrides them at runtime. */
-:root{color-scheme:light;--color-background-primary:#fff;--color-background-secondary:#faf9f5;--color-background-tertiary:#efede4;--color-text-primary:#141413;--color-text-secondary:#5e5d59;--color-text-tertiary:#87867f;--color-text-success:#2f7a50;--color-text-danger:#b42318;--color-border-primary:#d3cfc2;--color-border-secondary:#e6e3d9;--font-sans:Geist,ui-sans-serif,system-ui,sans-serif;--font-mono:ui-monospace,Menlo,monospace;--border-radius-md:8px;--border-radius-lg:12px}
-*{box-sizing:border-box}
-html,body{margin:0;background:var(--color-background-primary);color:var(--color-text-primary);font:14px/1.5 var(--font-sans)}
+  /* Defaults from Callgeist's host style variables; the host overrides them at runtime. */
+  :root {
+    color-scheme: light;
+    --color-background-primary: #fff;
+    --color-background-secondary: #faf9f5;
+    --color-background-tertiary: #efede4;
+    --color-text-primary: #141413;
+    --color-text-secondary: #5e5d59;
+    --color-text-tertiary: #87867f;
+    --color-text-success: #2f7a50;
+    --color-text-danger: #b42318;
+    --color-border-primary: #d3cfc2;
+    --color-border-secondary: #e6e3d9;
+    --font-sans: Geist,ui-sans-serif,system-ui,sans-serif;
+    --font-mono: ui-monospace,Menlo,monospace;
+    --border-radius-md: 8px;
+    --border-radius-lg: 12px;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  html,
+  body {
+    margin: 0;
+    background: var(--color-background-primary);
+    color: var(--color-text-primary);
+    font: 14px/1.5 var(--font-sans);
+  }
 </style>
 <style>
-main{padding:18px}
-header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:12px}
-h1{margin:0;font-size:17px;letter-spacing:-.01em}
-header small{color:var(--color-text-tertiary);font:12px var(--font-mono)}
-ul{list-style:none;margin:0;padding:0;border:1px solid var(--color-border-secondary);border-radius:var(--border-radius-lg);overflow:hidden;background:var(--color-background-primary)}
-li{display:flex;align-items:center;gap:12px;padding:11px 14px;border-top:1px solid var(--color-border-secondary)}
-li:first-child{border-top:0}
-.ico{width:30px;height:30px;border-radius:7px;flex:none;display:grid;place-items:center;overflow:hidden;background:var(--color-background-tertiary);font:600 13px var(--font-sans);border:1px solid var(--color-border-secondary)}
-.ico img{width:100%;height:100%;object-fit:contain;background:#fff}
-.main{flex:1;min-width:0}
-.main b{font-weight:600;display:block}
-.main span{display:block;color:var(--color-text-tertiary);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.n{font:12px var(--font-mono);color:var(--color-text-tertiary);white-space:nowrap}
-.bad .n{color:var(--color-text-danger)}
-.pending{background:var(--color-background-secondary)}
-button{border:1px solid transparent;background:#c15f3c;color:#fff;font:500 13px var(--font-sans);border-radius:var(--border-radius-md);height:32px;padding:0 12px;cursor:pointer;white-space:nowrap}
-button.ghost{background:transparent;color:var(--color-text-secondary)}
-button.ghost:hover{color:var(--color-text-danger)}
-button:disabled{opacity:.5;cursor:default}
-form{display:flex;gap:8px;margin-top:12px}
-input{flex:1;min-width:0;height:32px;padding:0 10px;border:1px solid var(--color-border-primary);border-radius:var(--border-radius-md);font:13px var(--font-sans);background:var(--color-background-primary);color:var(--color-text-primary)}
-input:focus{outline:2px solid #d97757;outline-offset:-1px}
-p{margin:10px 0 0;color:var(--color-text-secondary);font-size:12.5px}
-p.error{color:var(--color-text-danger)}
-.empty{padding:18px 14px;color:var(--color-text-secondary)}
+  main {
+    padding: 18px;
+  }
+  header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 17px;
+    letter-spacing: -0.01em;
+  }
+  header small {
+    color: var(--color-text-tertiary);
+    font: 12px var(--font-mono);
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--color-border-secondary);
+    border-radius: var(--border-radius-lg);
+    overflow: hidden;
+    background: var(--color-background-primary);
+  }
+  li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 14px;
+    border-top: 1px solid var(--color-border-secondary);
+  }
+  li:first-child {
+    border-top: 0;
+  }
+  .ico {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    background: var(--color-background-tertiary);
+    font: 600 13px var(--font-sans);
+    border: 1px solid var(--color-border-secondary);
+  }
+  .ico img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #fff;
+  }
+  .main {
+    flex: 1;
+    min-width: 0;
+  }
+  .main b {
+    font-weight: 600;
+    display: block;
+  }
+  .main span {
+    display: block;
+    color: var(--color-text-tertiary);
+    font-size: 12.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .n {
+    font: 12px var(--font-mono);
+    color: var(--color-text-tertiary);
+    white-space: nowrap;
+  }
+  .bad .n {
+    color: var(--color-text-danger);
+  }
+  .pending {
+    background: var(--color-background-secondary);
+  }
+  button {
+    border: 1px solid transparent;
+    background: #c15f3c;
+    color: #fff;
+    font: 500 13px var(--font-sans);
+    border-radius: var(--border-radius-md);
+    height: 32px;
+    padding: 0 12px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  button.ghost {
+    background: transparent;
+    color: var(--color-text-secondary);
+  }
+  button.ghost:hover {
+    color: var(--color-text-danger);
+  }
+  button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  form {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  input {
+    flex: 1;
+    min-width: 0;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--color-border-primary);
+    border-radius: var(--border-radius-md);
+    font: 13px var(--font-sans);
+    background: var(--color-background-primary);
+    color: var(--color-text-primary);
+  }
+  input:focus {
+    outline: 2px solid #d97757;
+    outline-offset: -1px;
+  }
+  p {
+    margin: 10px 0 0;
+    color: var(--color-text-secondary);
+    font-size: 12.5px;
+  }
+  p.error {
+    color: var(--color-text-danger);
+  }
+  .empty {
+    padding: 18px 14px;
+    color: var(--color-text-secondary);
+  }
 </style>
 <main>
-  <header><h1>Callgeist servers</h1><small id="count"></small></header>
-  <ul id="list"><li class="empty">Loading…</li></ul>
-  <form id="add"><input id="url" type="url" required placeholder="Add a server: https://mcp.example.com/mcp" aria-label="Server link"><button>Add</button></form>
+  <header>
+    <h1>Callgeist servers</h1>
+    <small id="count"></small>
+  </header>
+  <ul id="list">
+    <li class="empty">Loading…</li>
+  </ul>
+  <form id="add">
+    <input
+      id="url"
+      type="url"
+      required
+      placeholder="Add a server: https://mcp.example.com/mcp"
+      aria-label="Server link"
+    /><button>Add</button>
+  </form>
   <p id="note">Every server here works in every AI connected to Callgeist.</p>
 </main>

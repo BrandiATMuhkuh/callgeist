@@ -12,11 +12,17 @@ $('#view').hidden = false
 async function decide(accept: boolean) {
   $('#error').textContent = ''
   try {
-    const res = await fetch('/api/auth/oauth2/consent', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ accept, oauth_query: query }) })
+    const res = await fetch('/api/auth/oauth2/consent', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ accept, oauth_query: query }),
+    })
     const data = await res.json()
     if (!res.ok) throw Error(data.message ?? 'Something went wrong.')
     location.href = data.url
-  } catch (e) { $('#error').textContent = e instanceof Error ? e.message : String(e) }
+  } catch (e) {
+    $('#error').textContent = e instanceof Error ? e.message : String(e)
+  }
 }
 $('#allow').onclick = () => decide(true)
 $('#deny').onclick = () => decide(false)

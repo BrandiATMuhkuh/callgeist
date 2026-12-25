@@ -1,66 +1,140 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<link rel="icon" href="./favicon.ico" sizes="32x32">
-<link rel="icon" href="./ghost.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="./icons/icon-180.png">
-<title>Log in · Callgeist</title>
-<link rel="stylesheet" href="./theme.css">
-<link rel="stylesheet" href="./auth-pages.css">
-<body>
-<header class="header"><div class="in"><a class="logo" href="/"><img src="./ghost.svg" alt="" width="26" height="26"><span><b>Callgeist</b><small>MCP</small></span></a></div></header>
-<div class="center">
-  <!-- An AI sent a visitor this browser doesn't know: ask first -->
-  <div class="card panel" id="startView" hidden>
-    <h1>Connect your AI</h1>
-    <p class="intro" id="startIntro">Your AI wants to use Callgeist. Do you already have a Callgeist account?</p>
-    <button type="button" class="btn block" id="startLogin">Yes, log in</button>
-    <button type="button" class="btn block outline start-new" id="startCreate">No, create a free account</button>
-  </div>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" href="./favicon.ico" sizes="32x32" />
+    <link rel="icon" href="./ghost.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icons/icon-180.png" />
+    <title>Log in · Callgeist</title>
+    <link rel="stylesheet" href="./theme.css" />
+    <link rel="stylesheet" href="./auth-pages.css" />
+  </head>
+  <body>
+    <header class="header">
+      <div class="in">
+        <a class="logo" href="/"
+          ><img src="./ghost.svg" alt="" width="26" height="26" /><span><b>Callgeist</b><small>MCP</small></span></a
+        >
+      </div>
+    </header>
+    <div class="center">
+      <!-- An AI sent a visitor this browser doesn't know: ask first -->
+      <div class="card panel" id="startView" hidden>
+        <h1>Connect your AI</h1>
+        <p class="intro" id="startIntro">Your AI wants to use Callgeist. Do you already have a Callgeist account?</p>
+        <button type="button" class="btn block" id="startLogin">Yes, log in</button>
+        <button type="button" class="btn block outline start-new" id="startCreate">No, create a free account</button>
+      </div>
 
-  <!-- Log in -->
-  <form class="card panel" id="loginView">
-    <h1>Welcome back</h1>
-    <p class="intro" id="loginIntro">Log in with a passkey or your account key.</p>
-    <div id="passkeyLogin" hidden>
-      <button type="button" class="btn block passkey" id="passkeyButton"><svg class="fp" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg> Log in with passkey</button>
-      <p class="hint">Touch ID, Face ID, Windows Hello or a security key.</p>
-      <div class="or"><span>or use your account key</span></div>
+      <!-- Log in -->
+      <form class="card panel" id="loginView">
+        <h1>Welcome back</h1>
+        <p class="intro" id="loginIntro">Log in with a passkey or your account key.</p>
+        <div id="passkeyLogin" hidden>
+          <button type="button" class="btn block passkey" id="passkeyButton">
+            <svg
+              class="fp"
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" />
+              <path d="M14 13.12c0 2.38 0 6.38-1 8.88" />
+              <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02" />
+              <path d="M2 12a10 10 0 0 1 18-6" />
+              <path d="M2 16h.01" />
+              <path d="M21.8 16c.2-2 .131-5.354 0-6" />
+              <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2" />
+              <path d="M8.65 22c.21-.66.45-1.32.57-2" />
+              <path d="M9 6.8a6 6 0 0 1 9 5.2v2" />
+            </svg>
+            Log in with passkey
+          </button>
+          <p class="hint">Touch ID, Face ID, Windows Hello or a security key.</p>
+          <div class="or"><span>or use your account key</span></div>
+        </div>
+        <div class="field">
+          <label for="key">Account key</label
+          ><input
+            id="key"
+            type="password"
+            autocomplete="current-password"
+            spellcheck="false"
+            required
+            placeholder="cg_…"
+          />
+        </div>
+        <button class="btn block">Log in</button>
+        <p class="error" id="loginError" role="alert"></p>
+        <p class="switch">New to Callgeist? <a href="?new" id="toCreate">Create an account</a></p>
+      </form>
+
+      <!-- Create account -->
+      <div class="card panel" id="createView" hidden>
+        <h1 id="createTitle">Create your account</h1>
+        <p class="intro" id="createIntro">Free. No email, no password. How do you want to log in?</p>
+        <div id="createPasskeyChoice" hidden>
+          <button type="button" class="btn block passkey" id="createPasskey">
+            <svg
+              class="fp"
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" />
+              <path d="M14 13.12c0 2.38 0 6.38-1 8.88" />
+              <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02" />
+              <path d="M2 12a10 10 0 0 1 18-6" />
+              <path d="M2 16h.01" />
+              <path d="M21.8 16c.2-2 .131-5.354 0-6" />
+              <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2" />
+              <path d="M8.65 22c.21-.66.45-1.32.57-2" />
+              <path d="M9 6.8a6 6 0 0 1 9 5.2v2" />
+            </svg>
+            Use a passkey
+          </button>
+          <p class="hint">Touch ID, Face ID or Windows Hello. You also get a recovery key.</p>
+          <div class="or"><span>or</span></div>
+        </div>
+        <button type="button" class="btn block" id="create">Generate an account key</button>
+        <p class="hint">A long key you paste to log in. Keep it in your password manager.</p>
+        <p class="error" id="createError" role="alert"></p>
+        <p class="switch">Already have a key? <a href="/login" id="toLogin">Log in</a></p>
+      </div>
+
+      <!-- Key created -->
+      <form class="card panel" id="keyView" hidden>
+        <h1 id="keyTitle">Your account key</h1>
+        <p class="intro" id="keyIntro">
+          Log in with this key. Save it now: it is shown only once and nobody can recover it.
+        </p>
+        <div class="keybox"><code id="newKey"></code></div>
+        <div class="row2">
+          <button type="button" class="btn outline" id="copy">Copy</button
+          ><button type="button" class="btn outline" id="download">Download</button>
+        </div>
+        <p class="hint key-note" id="keyNote">You can add Touch ID later in Settings.</p>
+        <label class="check" id="savedLabel"
+          ><input type="checkbox" id="saved" required /> I saved my key somewhere safe.</label
+        >
+        <button class="btn block" id="continue" disabled>Continue</button>
+        <p class="switch">Already had an account? <a href="/login?login" id="keyToLogin">Log in to it instead</a></p>
+      </form>
     </div>
-    <div class="field"><label for="key">Account key</label><input id="key" type="password" autocomplete="current-password" spellcheck="false" required placeholder="cg_…"></div>
-    <button class="btn block">Log in</button>
-    <p class="error" id="loginError" role="alert"></p>
-    <p class="switch">New to Callgeist? <a href="?new" id="toCreate">Create an account</a></p>
-  </form>
-
-  <!-- Create account -->
-  <div class="card panel" id="createView" hidden>
-    <h1 id="createTitle">Create your account</h1>
-    <p class="intro" id="createIntro">Free. No email, no password. How do you want to log in?</p>
-    <div id="createPasskeyChoice" hidden>
-      <button type="button" class="btn block passkey" id="createPasskey"><svg class="fp" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg> Use a passkey</button>
-      <p class="hint">Touch ID, Face ID or Windows Hello. You also get a recovery key.</p>
-      <div class="or"><span>or</span></div>
-    </div>
-    <button type="button" class="btn block" id="create">Generate an account key</button>
-    <p class="hint">A long key you paste to log in. Keep it in your password manager.</p>
-    <p class="error" id="createError" role="alert"></p>
-    <p class="switch">Already have a key? <a href="/login" id="toLogin">Log in</a></p>
-  </div>
-
-  <!-- Key created -->
-  <form class="card panel" id="keyView" hidden>
-    <h1 id="keyTitle">Your account key</h1>
-    <p class="intro" id="keyIntro">Log in with this key. Save it now: it is shown only once and nobody can recover it.</p>
-    <div class="keybox"><code id="newKey"></code></div>
-    <div class="row2"><button type="button" class="btn outline" id="copy">Copy</button><button type="button" class="btn outline" id="download">Download</button></div>
-    <p class="hint key-note" id="keyNote">You can add Touch ID later in Settings.</p>
-    <label class="check" id="savedLabel"><input type="checkbox" id="saved" required> I saved my key somewhere safe.</label>
-    <button class="btn block" id="continue" disabled>Continue</button>
-    <p class="switch">Already had an account? <a href="/login?login" id="keyToLogin">Log in to it instead</a></p>
-  </form>
-</div>
-<script type="module" src="./login.ts"></script>
+    <script type="module" src="./login.ts"></script>
+  </body>
 </html>

@@ -2,8 +2,17 @@ import { App, applyDocumentTheme, applyHostStyleVariables, type McpUiHostContext
 import type { CallToolResult, TextContent } from '@modelcontextprotocol/client'
 
 // What open_app hands the view: a panel app, or a custom one (html: true).
-interface Panel { title?: string, tool: string, arguments?: Record<string, unknown> }
-interface AppView { id: string, title: string, panels?: Panel[], html?: boolean }
+interface Panel {
+  title?: string
+  tool: string
+  arguments?: Record<string, unknown>
+}
+interface AppView {
+  id: string
+  title: string
+  panels?: Panel[]
+  html?: boolean
+}
 
 declare global {
   interface Window {
@@ -20,12 +29,17 @@ const section = document.querySelector('section')!
 
 function render(result: CallToolResult) {
   if (result.structuredContent) return JSON.stringify(result.structuredContent, null, 2)
-  return result.content.map(c => {
-    const block: { type: string, mimeType?: string, uri?: string } = c // not every block has these
-    if (c.type !== 'text') return c.type + ' · ' + (block.mimeType ?? block.uri ?? '')
-    try { return JSON.stringify(JSON.parse(c.text), null, 2) }
-    catch { return c.text }
-  }).join('\n')
+  return result.content
+    .map((c) => {
+      const block: { type: string; mimeType?: string; uri?: string } = c // not every block has these
+      if (c.type !== 'text') return c.type + ' · ' + (block.mimeType ?? block.uri ?? '')
+      try {
+        return JSON.stringify(JSON.parse(c.text), null, 2)
+      } catch {
+        return c.text
+      }
+    })
+    .join('\n')
 }
 
 // Custom mode: replace the viewer with the app's own HTML. Inline styles and scripts
@@ -44,8 +58,12 @@ async function renderCustom(id: string) {
     json(result: CallToolResult) {
       if (result.structuredContent) return result.structuredContent
       const text = result.content?.find((c): c is TextContent => c.type === 'text')?.text
-      try { return JSON.parse(text ?? '') } catch { return text }
-    }
+      try {
+        return JSON.parse(text ?? '')
+      } catch {
+        return text
+      }
+    },
   }
   const doc = new DOMParser().parseFromString(html, 'text/html')
   for (const node of document.head.querySelectorAll('style:not([data-base])')) node.remove()
@@ -62,7 +80,7 @@ async function renderCustom(id: string) {
 }
 
 let rendered: string | undefined
-app.ontoolresult = async initial => {
+app.ontoolresult = async (initial) => {
   // open_app answers with one text block of JSON
   const { id, title, panels = [], html }: AppView = JSON.parse((initial.content[0] as TextContent).text)
   if (html) {
@@ -70,8 +88,9 @@ app.ontoolresult = async initial => {
     // the tool result. Render once so the app isn't replaced in a loop.
     if (rendered === id) return
     rendered = id
-    try { await renderCustom(id) }
-    catch (e) {
+    try {
+      await renderCustom(id)
+    } catch (e) {
       document.querySelector('h1')!.textContent = title
       section.textContent = e instanceof Error ? e.message : String(e)
       section.className = 'failed'
@@ -117,7 +136,7 @@ app.ontoolresult = async initial => {
     return run
   })
   all.disabled = false
-  all.onclick = () => Promise.all(actions.map(run => run()))
+  all.onclick = () => Promise.all(actions.map((run) => run()))
 }
 // Take on the host's theme and style variables (MCP Apps hostContext).
 function useHostStyle(context: McpUiHostContext | undefined) {

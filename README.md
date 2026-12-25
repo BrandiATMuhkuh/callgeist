@@ -25,15 +25,15 @@ For production: `bun run start` (or `bun index.ts`) with `NODE_ENV=production`.
 
 All variables are optional. Copy `.env.example` to `.env` (Bun loads it on its own) or set them in your host.
 
-| Variable | Default | |
-|---|---|---|
-| `CALLGEIST_URL` | `http://localhost:4400` | Public address, e.g. `https://callgeist.example.com` |
-| `CALLGEIST_DATA` | `./data` | Folder for the SQLite database and the generated secret |
-| `CALLGEIST_SIGNUPS` | on | `off` stops new accounts; existing keys keep working |
-| `PORT` | from `CALLGEIST_URL` | Listen port |
-| `HOST` | `127.0.0.1` on localhost, else `0.0.0.0` | Listen address |
-| `BETTER_AUTH_SECRET` | generated into `CALLGEIST_DATA` | Also encrypts the stored tokens: keep it, back it up |
-| `CALLGEIST_ALLOW_LOOPBACK` | off | `1` lets the server reach MCP servers on localhost. For local tests only |
+| Variable                   | Default                                  |                                                                          |
+| -------------------------- | ---------------------------------------- | ------------------------------------------------------------------------ |
+| `CALLGEIST_URL`            | `http://localhost:4400`                  | Public address, e.g. `https://callgeist.example.com`                     |
+| `CALLGEIST_DATA`           | `./data`                                 | Folder for the SQLite database and the generated secret                  |
+| `CALLGEIST_SIGNUPS`        | on                                       | `off` stops new accounts; existing keys keep working                     |
+| `PORT`                     | from `CALLGEIST_URL`                     | Listen port                                                              |
+| `HOST`                     | `127.0.0.1` on localhost, else `0.0.0.0` | Listen address                                                           |
+| `BETTER_AUTH_SECRET`       | generated into `CALLGEIST_DATA`          | Also encrypts the stored tokens: keep it, back it up                     |
+| `CALLGEIST_ALLOW_LOOPBACK` | off                                      | `1` lets the server reach MCP servers on localhost. For local tests only |
 
 Everything lives in one SQLite file. Back up `CALLGEIST_DATA` and you have backed up the server. Never commit `data/` or `.env`.
 
@@ -44,15 +44,15 @@ Everything lives in one SQLite file. Back up `CALLGEIST_DATA` and you have backe
 - **Your servers.** Callgeist connects to remote MCP servers over HTTPS on your behalf and keeps their tokens encrypted with `BETTER_AUTH_SECRET`. Only public internet addresses are reachable (`safe-fetch.ts`).
 - **Apps.** MCP Apps (`@modelcontextprotocol/ext-apps`) that your AI makes are stored per account and shown in the web UI.
 
-| File | |
-|---|---|
-| `index.ts` | HTTP server, routes, `/mcp` |
-| `auth.ts`, `passkeys.ts` | Better Auth setup, account keys, passkeys |
-| `mcp.ts` | Callgeist's own MCP tools |
-| `downstream.ts`, `safe-fetch.ts` | Connecting to your MCP servers |
-| `db.ts` | SQLite schema, encryption |
-| `*.html`, `*.ts`, `theme.css` | Web UI (Bun bundles the HTML and its TypeScript, no build step) |
-| `docs/` | The docs served at `/docs` and the Callgeist skill |
+| File                             |                                                                 |
+| -------------------------------- | --------------------------------------------------------------- |
+| `index.ts`                       | HTTP server, routes, `/mcp`                                     |
+| `auth.ts`, `passkeys.ts`         | Better Auth setup, account keys, passkeys                       |
+| `mcp.ts`                         | Callgeist's own MCP tools                                       |
+| `downstream.ts`, `safe-fetch.ts` | Connecting to your MCP servers                                  |
+| `db.ts`                          | SQLite schema, encryption                                       |
+| `*.html`, `*.ts`, `theme.css`    | Web UI (Bun bundles the HTML and its TypeScript, no build step) |
+| `docs/`                          | The docs served at `/docs` and the Callgeist skill              |
 
 ## Deploy
 

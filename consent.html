@@ -1,29 +1,43 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<link rel="icon" href="./favicon.ico" sizes="32x32">
-<link rel="icon" href="./ghost.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="./icons/icon-180.png">
-<title>Allow access · Callgeist</title>
-<link rel="stylesheet" href="./theme.css">
-<link rel="stylesheet" href="./auth-pages.css">
-<body>
-<header class="header"><div class="in"><a class="logo" href="/"><img src="./ghost.svg" alt="" width="26" height="26"><span><b>Callgeist</b><small>MCP</small></span></a></div></header>
-<div class="center">
-  <div class="card panel" id="view" hidden>
-    <div class="client"><span id="initial"></span></div>
-    <h1><span id="name"></span> wants access</h1>
-    <p class="intro">to your Callgeist account</p>
-    <ul>
-      <li>Use the <b>tools you connected</b></li>
-      <li>Create and open <b>your apps</b></li>
-    </ul>
-    <div class="row2"><button class="btn outline" id="deny">Deny</button><button class="btn" id="allow">Allow</button></div>
-    <p class="error" id="error" role="alert"></p>
-    <p class="small">The name is given by the app itself. Only allow apps you just connected. You can remove access later in Settings.</p>
-  </div>
-</div>
-<script type="module" src="./consent.ts"></script>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" href="./favicon.ico" sizes="32x32" />
+    <link rel="icon" href="./ghost.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icons/icon-180.png" />
+    <title>Allow access · Callgeist</title>
+    <link rel="stylesheet" href="./theme.css" />
+    <link rel="stylesheet" href="./auth-pages.css" />
+  </head>
+  <body>
+    <header class="header">
+      <div class="in">
+        <a class="logo" href="/"
+          ><img src="./ghost.svg" alt="" width="26" height="26" /><span><b>Callgeist</b><small>MCP</small></span></a
+        >
+      </div>
+    </header>
+    <div class="center">
+      <div class="card panel" id="view" hidden>
+        <div class="client"><span id="initial"></span></div>
+        <h1><span id="name"></span> wants access</h1>
+        <p class="intro">to your Callgeist account</p>
+        <ul>
+          <li>Use the <b>tools you connected</b></li>
+          <li>Create and open <b>your apps</b></li>
+        </ul>
+        <div class="row2">
+          <button class="btn outline" id="deny">Deny</button><button class="btn" id="allow">Allow</button>
+        </div>
+        <p class="error" id="error" role="alert"></p>
+        <p class="small">
+          The name is given by the app itself. Only allow apps you just connected. You can remove access later in
+          Settings.
+        </p>
+      </div>
+    </div>
+    <script type="module" src="./consent.ts"></script>
+  </body>
 </html>
