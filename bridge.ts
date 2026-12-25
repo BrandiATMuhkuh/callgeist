@@ -398,6 +398,7 @@ async function showConnections() {
   if (status === 'cancelled') toast('Sign-in was cancelled', true)
   if (status === 'failed') toast('Sign-in failed. Please try again.', true)
   if (status === 'expired') toast('That sign-in link expired. Ask your AI to add the server again.', true)
+  if (query.has('add')) openAdd() // the docs page's Add server button
   if (query.size) history.replaceState(null, '', '/connections')
 }
 

@@ -278,6 +278,9 @@
         padding-left: 16px;
         padding-right: 16px;
       }
+      .wide-only {
+        display: none;
+      }
     }
   </style>
   <body>
@@ -286,8 +289,14 @@
         <a class="logo" href="/"
           ><img src="./ghost.svg" alt="" width="26" height="26" /><span><b>Callgeist</b><small>MCP</small></span></a
         >
-        <nav class="nav" id="docsNav"><a href="/docs" aria-current="page">Docs</a></nav>
-        <div class="end" id="docsEnd">
+        <!-- Both menus stay hidden until docs.ts knows whether you are logged in, so nothing flashes. -->
+        <nav class="nav" id="docsNav" hidden><a href="/docs" aria-current="page">Docs</a></nav>
+        <div class="end" id="docsUser" hidden>
+          <a class="btn sm" href="/connections?add" aria-label="Add server"
+            >+<span class="wide-only"> Add server</span></a
+          >
+        </div>
+        <div class="end" id="docsEnd" hidden>
           <a class="btn ghost" href="/login">Log in</a><a class="btn" href="/#heroConnect">Add to your AI</a>
         </div>
       </div>

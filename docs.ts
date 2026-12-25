@@ -8,29 +8,32 @@ const slug = (text: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
 
-// Logged in: the same header as the rest of the app (Connections, Apps, Settings, Docs).
-fetch('/account/info').then(
-  (r) => {
-    if (!r.ok) return
-    const nav = document.getElementById('docsNav')!
-    nav.replaceChildren()
-    nav.classList.add('app')
-    for (const [href, label] of [
-      ['/connections', 'Connections'],
-      ['/apps', 'Apps'],
-      ['/settings', 'Settings'],
-      ['/docs', 'Docs'],
-    ]) {
-      const a = document.createElement('a')
-      a.href = href
-      a.textContent = label
-      if (href === '/docs') a.setAttribute('aria-current', 'page')
-      nav.append(a)
-    }
-    document.getElementById('docsEnd')!.hidden = true
-  },
-  () => {},
-)
+// Logged in: the same header as the rest of the app (Connections, Apps, Settings, Docs, Add server).
+// Logged out: Docs, Log in, Add to your AI. Until then both stay hidden (see docs.html).
+const loggedOut = () => {
+  document.getElementById('docsNav')!.hidden = false
+  document.getElementById('docsEnd')!.hidden = false
+}
+fetch('/account/info').then((r) => {
+  if (!r.ok) return loggedOut()
+  const nav = document.getElementById('docsNav')!
+  nav.replaceChildren()
+  nav.classList.add('app')
+  for (const [href, label] of [
+    ['/connections', 'Connections'],
+    ['/apps', 'Apps'],
+    ['/settings', 'Settings'],
+    ['/docs', 'Docs'],
+  ]) {
+    const a = document.createElement('a')
+    a.href = href
+    a.textContent = label
+    if (href === '/docs') a.setAttribute('aria-current', 'page')
+    nav.append(a)
+  }
+  nav.hidden = false
+  document.getElementById('docsUser')!.hidden = false
+}, loggedOut)
 
 const response = await fetch('/docs/content')
 doc.innerHTML = response.ok
