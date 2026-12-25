@@ -12,8 +12,9 @@ fail() { echo "✗ $*" >&2; exit 1; }
 echo "0/4 Railway settings match .railway/railway.ts"
 railway config plan 2>&1 | grep -q "already up to date" || { railway config plan; fail "Railway settings differ from .railway/railway.ts: review, then railway config apply"; }
 
-echo "1/4 Type check"
-bun check index.ts >/dev/null || fail "type check"
+echo "1/4 Type check and lint (all files)"
+bun check >/dev/null || { bun check; fail "type check"; }
+bun lint >/dev/null || { bun lint; fail "lint"; }
 
 echo "2/4 Production-mode smoke test (fresh database)"
 TMP=$(mktemp -d)

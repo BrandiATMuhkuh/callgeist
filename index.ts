@@ -10,18 +10,18 @@
 import { requireMcpAuth } from '@better-auth/mcp'
 import { getMigrations } from 'better-auth/db/migration'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
-import { auth, baseURL, resource, newAccountKey, credentialsFor } from './auth.js'
-import { mcpHandler } from './mcp.js'
-import { connect, finishConnect, disconnect, refreshTools, signInRedirect } from './downstream.js'
-import { sql, storage } from './db.js'
-import { safeFetch } from './safe-fetch.js'
-import { publicRoutes, markdownFor, wantsMarkdown, markdownLink, installLinks } from './public.js'
+import { auth, baseURL, resource, newAccountKey, credentialsFor } from './auth.ts'
+import { mcpHandler } from './mcp.ts'
+import { connect, finishConnect, disconnect, refreshTools, signInRedirect } from './downstream.ts'
+import { sql, storage } from './db.ts'
+import { safeFetch } from './safe-fetch.ts'
+import { publicRoutes, markdownFor, wantsMarkdown, markdownLink, installLinks } from './public.ts'
 import home from './host.html'
 import developer from './developer.html'
 import login from './login.html'
 import consent from './consent.html'
 import docsPage from './docs.html'
-import { publicServers } from './public-servers.js'
+import { publicServers } from './public-servers.ts'
 
 await (await getMigrations(auth.options)).runMigrations()
 
@@ -68,9 +68,10 @@ async function withUserClient<T>(userId: string, use: (client: Client) => Promis
     fetch: (url, init) => mcpHandler.fetch(new Request(url, init), { authInfo })
   })
   const send = transport.send.bind(transport)
-  transport.send = async (message: any, ...rest: any[]) => {
-    if (message.id !== undefined && message.method && !['initialize', 'server/discover'].includes(message.method)) {
-      requests.unshift({ id: message.id, method: message.method, tool: message.params?.name ?? message.params?.uri, input: JSON.stringify(message.params?.arguments) })
+  transport.send = async (message, ...rest) => {
+    if ('id' in message && 'method' in message && !['initialize', 'server/discover'].includes(message.method)) {
+      const params = message.params as { name?: string, uri?: string, arguments?: unknown } | undefined // only read for the trace
+      requests.unshift({ id: message.id, method: message.method, tool: params?.name ?? params?.uri, input: JSON.stringify(params?.arguments) })
       requests.length = Math.min(requests.length, 10)
     }
     return send(message, ...rest)
@@ -100,7 +101,7 @@ async function keyMatches(user: { id: string, email: string }, accountKey: unkno
   const account = (await ctx.internalAdapter.findAccounts(user.id)).find(a => a.providerId === 'credential')
   return Boolean(account?.password && await ctx.password.verify({ hash: account.password, password: credentials.password }))
 }
-const accountRoute = (handler: (body: any, user: { id: string, email: string }, req: Request) => Promise<Response>): Handler => secure(async req => {
+const accountRoute = (handler: (body: { id?: unknown, key?: unknown }, user: { id: string, email: string }, req: Request) => Promise<Response>): Handler => secure(async req => {
   if (req.headers.get('origin') !== origin) return new Response('Forbidden', { status: 403 })
   const user = await currentUser(req)
   if (!user) return json({ error: 'Sign in first.' }, 401)
@@ -141,7 +142,7 @@ async function declaredIcons(page: string) {
     const href = /\bhref\s*=\s*["']?([^"'\s>]+)/i.exec(tag)?.[1]
     if (!href || !/(^|\s)(icon|apple-touch-icon|apple-touch-icon-precomposed)(\s|$)/.test(rel)) continue
     const size = Number(/\bsizes\s*=\s*["']?(\d+)/i.exec(tag)?.[1] ?? (rel.includes('apple') ? 180 : 32))
-    try { icons.push({ url: new URL(href.replace(/&amp;/g, '&'), hit.url).href, size }) } catch {}
+    try { icons.push({ url: new URL(href.replace(/&amp;/g, '&'), hit.url).href, size }) } catch { /* not a URL: skip this icon */ }
   }
   return icons.filter(i => i.url.startsWith('https://')).sort((a, b) => b.size - a.size).map(i => i.url)
 }

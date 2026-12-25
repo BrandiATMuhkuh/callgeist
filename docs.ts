@@ -1,12 +1,13 @@
 // The docs page renders docs.md (as HTML from /docs/content) and builds the contents list.
-const doc = document.getElementById('doc')
-const toc = document.getElementById('toc')
-const slug = text => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+// Both are in docs.html.
+const doc = document.getElementById('doc')!
+const toc = document.getElementById('toc')!
+const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
 // Logged in: the same header as the rest of the app (Connections, Apps, Settings, Docs).
 fetch('/account/info').then(r => {
   if (!r.ok) return
-  const nav = document.getElementById('docsNav')
+  const nav = document.getElementById('docsNav')!
   nav.replaceChildren()
   nav.classList.add('app')
   for (const [href, label] of [['/connections', 'Connections'], ['/apps', 'Apps'], ['/settings', 'Settings'], ['/docs', 'Docs']]) {
@@ -15,7 +16,7 @@ fetch('/account/info').then(r => {
     if (href === '/docs') a.setAttribute('aria-current', 'page')
     nav.append(a)
   }
-  document.getElementById('docsEnd').hidden = true
+  document.getElementById('docsEnd')!.hidden = true
 }, () => {})
 
 const response = await fetch('/docs/content')
@@ -33,7 +34,7 @@ for (const block of doc.querySelectorAll('pre')) {
   button.className = 'copy-code'
   button.textContent = 'Copy'
   button.onclick = async () => {
-    try { await navigator.clipboard.writeText(block.querySelector('code')?.textContent ?? block.textContent) } catch {}
+    try { await navigator.clipboard.writeText(block.querySelector('code')?.textContent ?? block.textContent) } catch { /* clipboard denied: nothing to do */ }
     button.textContent = 'Copied'
     setTimeout(() => { button.textContent = 'Copy' }, 1500)
   }

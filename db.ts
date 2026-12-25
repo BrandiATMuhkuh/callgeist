@@ -11,7 +11,7 @@ export const dataDir = process.env.CALLGEIST_DATA ?? './data'
 await $`mkdir -p ${dataDir}`.quiet()
 
 // Random secrets as base64url text (account keys, OAuth state, the local auth secret).
-export const randomText = bytes => Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString('base64url')
+export const randomText = (bytes: number) => Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString('base64url')
 
 // Local development: generate the auth secret once. In production, set BETTER_AUTH_SECRET.
 const secretFile = Bun.file(`${dataDir}/secret`)
@@ -66,16 +66,18 @@ await sql.unsafe('ALTER TABLE cg_pending_login ADD COLUMN redirect TEXT').catch(
 
 // Downstream OAuth credentials are encrypted at rest (AES-256-GCM, Web Crypto) with a
 // key derived from the auth secret. Stored as base64url "iv.tag.ciphertext".
+// digest() is typed as Buffer<ArrayBufferLike>, but it is always a fresh, non-shared ArrayBuffer.
 const key = await crypto.subtle.importKey('raw',
-  new Bun.CryptoHasher('sha256').update('callgeist-downstream:' + process.env.BETTER_AUTH_SECRET).digest(),
+  new Bun.CryptoHasher('sha256').update('callgeist-downstream:' + process.env.BETTER_AUTH_SECRET).digest() as Buffer<ArrayBuffer>,
   'AES-GCM', false, ['encrypt', 'decrypt'])
-const b64 = bytes => Buffer.from(bytes).toString('base64url')
-export async function seal(value) {
+const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64url')
+export async function seal(value: unknown) {
   const iv = crypto.getRandomValues(new Uint8Array(12))
   const out = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(value))))
   return [iv, out.subarray(-16), out.subarray(0, -16)].map(b64).join('.')
 }
-export async function open(sealed) {
+// T is the shape the caller sealed; JSON.parse gives it back untyped.
+export async function open<T extends object>(sealed: string | null | undefined): Promise<Partial<T>> {
   if (!sealed) return {}
   const [iv, tag, data] = sealed.split('.').map(s => Buffer.from(s, 'base64url'))
   const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, Buffer.concat([data, tag]))

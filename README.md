@@ -41,17 +41,17 @@ Everything lives in one SQLite file. Back up `CALLGEIST_DATA` and you have backe
 
 - **One MCP endpoint, a fixed tool set.** `/mcp` offers search, call and app tools; the tools of the servers you connected are found with search and run through call, so your AI's context stays small.
 - **Login.** An account is a random account key (`cg_…`) or a passkey. No email, no password. [Better Auth](https://better-auth.com) is the OAuth 2.1 authorization server for AI clients (client ID metadata documents first, dynamic registration as a fallback).
-- **Your servers.** Callgeist connects to remote MCP servers over HTTPS on your behalf and keeps their tokens encrypted with `BETTER_AUTH_SECRET`. Only public internet addresses are reachable (`safe-fetch.js`).
+- **Your servers.** Callgeist connects to remote MCP servers over HTTPS on your behalf and keeps their tokens encrypted with `BETTER_AUTH_SECRET`. Only public internet addresses are reachable (`safe-fetch.ts`).
 - **Apps.** MCP Apps (`@modelcontextprotocol/ext-apps`) that your AI makes are stored per account and shown in the web UI.
 
 | File | |
 |---|---|
 | `index.ts` | HTTP server, routes, `/mcp` |
-| `auth.js`, `passkeys.js` | Better Auth setup, account keys, passkeys |
-| `mcp.js` | Callgeist's own MCP tools |
-| `downstream.js`, `safe-fetch.js` | Connecting to your MCP servers |
-| `db.js` | SQLite schema, encryption |
-| `*.html`, `*.js`, `theme.css` | Web UI (Bun HTML imports, no build step) |
+| `auth.ts`, `passkeys.ts` | Better Auth setup, account keys, passkeys |
+| `mcp.ts` | Callgeist's own MCP tools |
+| `downstream.ts`, `safe-fetch.ts` | Connecting to your MCP servers |
+| `db.ts` | SQLite schema, encryption |
+| `*.html`, `*.ts`, `theme.css` | Web UI (Bun bundles the HTML and its TypeScript, no build step) |
 | `docs/` | The docs served at `/docs` and the Callgeist skill |
 
 ## Deploy
@@ -59,6 +59,10 @@ Everything lives in one SQLite file. Back up `CALLGEIST_DATA` and you have backe
 Any host that runs Bun and keeps a disk works. Set `CALLGEIST_URL` to the public HTTPS address and point `CALLGEIST_DATA` at the persistent disk.
 
 `deploy.sh` and `.railway/railway.ts` are how callgeist.com is deployed on [Railway](https://railway.com): a smoke test of the exact commit, `railway up`, then a live check. To use them for your own Railway project, change the domain in `.railway/railway.ts` and run `LIVE=https://your.domain bun run deploy`.
+
+## Contributing
+
+Issues are welcome: bugs, ideas, MCP servers that don't work. Pull requests are closed to outside contributors for now; describe the change in an issue instead.
 
 ## License
 

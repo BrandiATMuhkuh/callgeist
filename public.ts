@@ -4,9 +4,9 @@
 // /.well-known/agent-skills/index.json and served over MCP as skill://callgeist),
 // the MCP server card (/mcp/server-card), llms.txt and robots.txt.
 // One source: the Markdown files in ./docs, with {{BASE}} etc. filled in.
-import { baseURL, resource } from './auth.js'
+import { baseURL, resource } from './auth.ts'
 
-const base64 = value => Buffer.from(JSON.stringify(value)).toString('base64')
+const base64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64')
 const vscodeLink = 'vscode:mcp/install?' + encodeURIComponent(JSON.stringify({ name: 'callgeist', type: 'http', url: resource }))
 
 // One-click "add Callgeist" links for clients that have them (others: see the docs).
@@ -17,9 +17,9 @@ export const installLinks = {
   goose: 'goose://extension?' + new URLSearchParams({ url: resource, type: 'streamable_http', id: 'callgeist', name: 'Callgeist', description: 'All your MCP servers behind one link' })
 }
 
-const fill = text => text.replaceAll('{{BASE}}', baseURL).replaceAll('{{CURSOR}}', installLinks.cursor)
+const fill = (text: string) => text.replaceAll('{{BASE}}', baseURL).replaceAll('{{CURSOR}}', installLinks.cursor)
   .replaceAll('{{VSCODE}}', installLinks.vscode).replaceAll('{{LMSTUDIO}}', installLinks.lmstudio).replaceAll('{{GOOSE}}', installLinks.goose)
-const read = async path => fill(await Bun.file(new URL('./docs/' + path, import.meta.url)).text())
+const read = async (path: string) => fill(await Bun.file(new URL('./docs/' + path, import.meta.url)).text())
 
 export const pages = { index: await read('index.md'), docs: await read('docs.md') }
 const docsHtml = Bun.markdown.html(pages.docs)
@@ -40,21 +40,21 @@ export const skill = {
 export const skillFile = { uri: skillUri, mimeType: 'text/markdown', text: skillText }
 
 // Agents ask for Markdown with Accept: text/markdown (and not HTML first).
-export function wantsMarkdown(req) {
+export function wantsMarkdown(req: Request) {
   const accept = req.headers.get('accept') ?? ''
-  const at = type => { const i = accept.indexOf(type); return i < 0 ? Infinity : i }
+  const at = (type: string) => { const i = accept.indexOf(type); return i < 0 ? Infinity : i }
   return at('text/markdown') < at('text/html')
 }
 // Where the Markdown version of an HTML page is, for the Link header.
-export const markdownLink = path => `<${baseURL}${path}>; rel="alternate"; type="text/markdown", <${baseURL}/.well-known/agent-skills/index.json>; rel="agent-skills", <${baseURL}/mcp/server-card>; rel="mcp-server-card"`
+export const markdownLink = (path: string) => `<${baseURL}${path}>; rel="alternate"; type="text/markdown", <${baseURL}/.well-known/agent-skills/index.json>; rel="agent-skills", <${baseURL}/mcp/server-card>; rel="mcp-server-card"`
 
-function markdown(text, canonical) {
+function markdown(text: string, canonical: string) {
   return new Response(text, { headers: {
     'content-type': 'text/markdown; charset=utf-8', vary: 'Accept', link: `<${baseURL}${canonical}>; rel="canonical"`,
     'x-markdown-tokens': String(Math.ceil(text.length / 4)), 'cache-control': 'public, max-age=60'
   } })
 }
-const json = value => Response.json(value, { headers: { 'cache-control': 'public, max-age=300', 'access-control-allow-origin': '*' } })
+const json = (value: unknown) => Response.json(value, { headers: { 'cache-control': 'public, max-age=300', 'access-control-allow-origin': '*' } })
 
 export const markdownFor = { '/': () => markdown(pages.index, '/'), '/docs': () => markdown(pages.docs, '/docs') }
 

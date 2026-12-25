@@ -1,15 +1,29 @@
 // The signed-in app (Apps, Tools, Settings) and the landing page for visitors.
 // One HTML page; the path picks what is shown.
 import { AppBridge, PostMessageTransport } from '@modelcontextprotocol/ext-apps/app-bridge'
-import { hostTheme, hostStyles } from './host-style.js'
-import { wire } from './landing.js'
-import { passkeysWork, addPasskey, deletePasskey } from './passkeys.js'
-import { publicServers } from './public-servers.js'
+import type { McpUiHostStyles } from '@modelcontextprotocol/ext-apps'
+import type { CallToolRequestParams, CallToolResult, TextContent } from '@modelcontextprotocol/client'
+import { hostTheme, hostStyles } from './host-style.ts'
+import { wire } from './landing.ts'
+import { passkeysWork, addPasskey, deletePasskey } from './passkeys.ts'
+import { publicServers } from './public-servers.ts'
 
-const $ = selector => document.querySelector(selector)
-const pretty = name => name ? name.charAt(0).toUpperCase() + name.slice(1) : ''
+// What /account/info, /app and list_apps answer.
+type Time = string | number
+interface Client { id: string, name: string, allowedAt: Time, lastUsed: Time | null }
+interface Passkey { id: string, name: string | null, deviceType: string, backedUp: boolean | number, createdAt: Time }
+interface Account { account: string, createdAt: Time, mcpUrl: string, clients: Client[], installLinks: Record<string, string>, passkeys?: Passkey[] }
+interface Provider { url: string, version?: string }
+interface DiscoveredTool { name: string, _meta?: { ui?: { resourceUri?: string } } }
+interface Discovery { providers: Record<string, Provider>, failures: Record<string, string>, tools: DiscoveredTool[], mcpUrl: string, version?: string }
+interface AppSummary { id: string, title: string, tools: string[] }
+type PublicServer = typeof publicServers[number]
 
-function el(parent, tag, text, className) {
+const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector(selector) as T
+const pretty = (name: string) => name ? name.charAt(0).toUpperCase() + name.slice(1) : ''
+const errorText = (e: unknown) => e instanceof Error ? e.message : String(e)
+
+function el<K extends keyof HTMLElementTagNameMap>(parent: Element | null, tag: K, text?: string, className?: string) {
   const node = document.createElement(tag)
   if (text) node.textContent = text
   if (className) node.className = className
@@ -17,14 +31,14 @@ function el(parent, tag, text, className) {
   return node
 }
 
-function toast(text, bad = false) {
+function toast(text: string, bad = false) {
   document.querySelector('.toast')?.remove()
   const node = el(document.body, 'div', text, 'toast' + (bad ? ' bad' : ''))
   setTimeout(() => node.remove(), 3200)
 }
 
 // "today, 13:13" · "yesterday, 09:02" · "3 Dec" · "3 Dec 2025"
-function when(value) {
+function when(value: Time) {
   const date = new Date(value)
   const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 864e5)
   const time = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
@@ -34,37 +48,38 @@ function when(value) {
   return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(!sameYear && { year: 'numeric' }) })
 }
 
-async function copy(button, text) {
+async function copy(button: HTMLElement, text: string) {
   await navigator.clipboard.writeText(text)
   const label = button.textContent
   button.textContent = 'Copied'
   setTimeout(() => { button.textContent = label }, 1500)
 }
 
-async function post(url, body) {
+async function post<T = unknown>(url: string, body?: unknown): Promise<T> {
   const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) })
   const data = await response.json().catch(() => ({}))
   if (!response.ok) throw Error(data.error ?? response.statusText)
   return data
 }
 
-async function call(params) {
+async function call(params: CallToolRequestParams): Promise<CallToolResult> {
   const response = await fetch('/call', { method: 'POST', body: JSON.stringify(params) })
   if (!response.ok) throw Error(await response.text())
   return response.json()
 }
-async function tool(name, args = {}) {
+// Callgeist's own tools answer with one text block (JSON, or the error message).
+async function tool(name: string, args: Record<string, unknown> = {}) {
   const result = await call({ name, arguments: args })
-  if (result.isError) throw Error(result.content?.[0]?.text ?? 'Failed')
+  if (result.isError) throw Error((result.content?.[0] as TextContent | undefined)?.text ?? 'Failed')
   return result
 }
 
-for (const close of document.querySelectorAll('[data-close]')) close.onclick = () => close.closest('dialog').close()
+for (const close of document.querySelectorAll<HTMLElement>('[data-close]')) close.onclick = () => close.closest('dialog')!.close()
 
 // ---------- Start: who is this, which page ----------
 
-let discovery // { providers, failures, tools, mcpUrl }
-let account   // { account, createdAt, mcpUrl, clients }
+let discovery: Discovery | undefined // { providers, failures, tools, mcpUrl }
+let account: Account   // { account, createdAt, mcpUrl, clients }
 
 async function start() {
   const response = await fetch('/account/info')
@@ -81,7 +96,7 @@ async function start() {
     return
   }
   account = await response.json()
-  try { localStorage.setItem('callgeist-has-account', '1') } catch {}
+  try { localStorage.setItem('callgeist-has-account', '1') } catch { /* storage blocked (private mode): only a hint */ }
   $('#appNav').hidden = false
   $('#userNav').hidden = false
   document.body.classList.add('signed-in')
@@ -100,38 +115,38 @@ async function show() {
   const app = /^\/apps\/([^/]+)$/.exec(path)
   const page = app ? 'app' : path === '/apps' ? 'apps' : path === '/settings' ? 'settings' : 'connections'
   for (const main of document.querySelectorAll('main')) main.hidden = main.id !== 'page-' + page
-  for (const link of document.querySelectorAll('#appNav a')) {
+  for (const link of document.querySelectorAll<HTMLElement>('#appNav a')) {
     if (link.dataset.page === (page === 'app' ? 'apps' : page)) link.setAttribute('aria-current', 'page')
     else link.removeAttribute('aria-current')
   }
   if (page === 'apps') await showApps()
-  if (page === 'app') await showApp(decodeURIComponent(app[1]))
+  if (page === 'app') await showApp(decodeURIComponent(app![1]))
   if (page === 'connections') await showConnections()
   if (page === 'settings') showSettings()
 }
 
-start().catch(e => { document.body.classList.remove('loading'); toast(e.message, true) })
+start().catch(e => { document.body.classList.remove('loading'); toast(errorText(e), true) })
 
 // The tool list comes from the user's own MCP connection (it reaches every connected service).
 async function loadDiscovery(fresh = false) {
   if (discovery && !fresh) return discovery
   const response = await fetch('/app')
   if (!response.ok) throw Error(await response.text())
-  const data = await response.json()
+  const data: Discovery = await response.json()
   discovery = { ...data, providers: data.providers ?? {}, failures: data.failures ?? {} }
   return discovery
 }
-const connected = d => Object.entries(d.providers).filter(([, p]) => p.url)
+const connected = (d: Pick<Discovery, 'providers'>) => Object.entries(d.providers).filter(([, p]) => p.url)
 
 // ---------- Apps ----------
 
-const titleOf = prefix => publicServers.find(p => p.prefix === prefix)?.name ?? pretty(prefix)
+const titleOf = (prefix: string) => publicServers.find(p => p.prefix === prefix)?.name ?? pretty(prefix)
 
 async function showApps() {
   const grid = $('#appGrid')
   $('#appsError').textContent = ''
   try {
-    const apps = JSON.parse((await tool('list_apps')).content[0].text)
+    const apps: AppSummary[] = JSON.parse(((await tool('list_apps')).content[0] as TextContent).text)
     grid.replaceChildren()
     $('#noApps').hidden = apps.length > 0
     for (const app of apps) {
@@ -141,11 +156,11 @@ async function showApps() {
       el(card, 'h3', app.title)
       sourcesLine(el(card, 'p', '', 'uses app-sources'), app)
     }
-  } catch (e) { $('#appsError').textContent = e.message }
+  } catch (e) { $('#appsError').textContent = errorText(e) }
 }
 
-let activeBridge
-async function showApp(id) {
+let activeBridge: AppBridge | undefined
+async function showApp(id: string) {
   const view = $('#appView')
   $('#appError').textContent = ''
   $('#appTitle').textContent = ''
@@ -153,19 +168,20 @@ async function showApp(id) {
   try {
     const d = await loadDiscovery()
     const initial = await tool('open_app', { id })
-    const definition = JSON.parse(initial.content[0].text)
+    const definition: { id: string, title: string } = JSON.parse((initial.content[0] as TextContent).text)
     $('#appTitle').textContent = definition.title
     document.title = definition.title + ' · Callgeist'
-    const uri = d.tools.find(t => t.name === 'open_app')._meta.ui.resourceUri
+    // open_app always names its UI resource; a missing one throws here as before.
+    const uri = (d.tools.find(t => t.name === 'open_app') as { _meta: { ui: { resourceUri: string } } })._meta.ui.resourceUri
     const response = await fetch('/read', { method: 'POST', body: JSON.stringify({ uri }) })
     if (!response.ok) throw Error(await response.text())
-    const [resource] = await response.json()
+    const [resource]: { text: string }[] = await response.json()
     await activeBridge?.close()
     const frame = document.createElement('iframe')
     frame.sandbox = 'allow-scripts'
     frame.title = definition.title
     view.replaceChildren(frame)
-    const bridge = new AppBridge(null, { name: 'callgeist', version: '1' }, { serverTools: {} }, { hostContext: { theme: hostTheme, styles: hostStyles } })
+    const bridge = new AppBridge(null, { name: 'callgeist', version: '1' }, { serverTools: {} }, { hostContext: { theme: hostTheme, styles: hostStyles as McpUiHostStyles } })
     activeBridge = bridge
     bridge.oncalltool = params => {
       // Apps may call any proxied tool, through standard MCP Apps tools/call.
@@ -180,16 +196,16 @@ async function showApp(id) {
       await bridge.sendToolInput({ arguments: { id: definition.id } })
       await bridge.sendToolResult(initial)
     }
-    await bridge.connect(new PostMessageTransport(frame.contentWindow, frame.contentWindow))
+    await bridge.connect(new PostMessageTransport(frame.contentWindow!, frame.contentWindow!))
     frame.srcdoc = resource.text
-  } catch (e) { $('#appError').textContent = e.message }
+  } catch (e) { $('#appError').textContent = errorText(e) }
 }
 
 // ---------- Connections ----------
 
 // The logo of a well-known AI client (Claude, ChatGPT, Codex…); a letter for others.
-const aiBrands = [[/claude code/i, 'claude-code'], [/claude/i, 'claude'], [/codex/i, 'codex'], [/chatgpt|openai/i, 'chatgpt'], [/cursor/i, 'cursor'], [/visual studio code|vs ?code/i, 'vscode'], [/gemini/i, 'gemini'], [/copilot/i, 'copilot']]
-function aiIcon(parent, name, className = 'ico') {
+const aiBrands: [RegExp, string][] = [[/claude code/i, 'claude-code'], [/claude/i, 'claude'], [/codex/i, 'codex'], [/chatgpt|openai/i, 'chatgpt'], [/cursor/i, 'cursor'], [/visual studio code|vs ?code/i, 'vscode'], [/gemini/i, 'gemini'], [/copilot/i, 'copilot']]
+function aiIcon(parent: Element, name: string, className = 'ico') {
   const brand = aiBrands.find(([pattern]) => pattern.test(name))?.[1]
   const box = el(parent, 'span', brand ? '' : name.trim().charAt(0).toUpperCase(), className + (brand ? ' brand-ico' : ''))
   if (brand) { const img = new Image(); img.alt = ''; img.src = '/brand/' + brand + '.svg'; box.append(img) }
@@ -197,7 +213,7 @@ function aiIcon(parent, name, className = 'ico') {
 }
 
 // A server's icon, fetched by Callgeist (/server-icon/<host>); a letter until it loads.
-function serverIcon(parent, prefix, url) {
+function serverIcon(parent: Element, prefix: string, url: string) {
   const box = el(parent, 'span', titleOf(prefix).charAt(0), 'ico')
   const img = new Image()
   img.alt = ''
@@ -218,12 +234,12 @@ async function showConnections() {
     $('#toolsLoading').hidden = true
     list.replaceChildren()
     const mine = connected(d)
-    const toolCount = prefix => (d.tools ?? []).filter(t => t.name.startsWith(prefix + '__')).length
+    const toolCount = (prefix: string) => (d.tools ?? []).filter(t => t.name.startsWith(prefix + '__')).length
     const failures = Object.keys(d.failures)
 
     // The picture: AIs with access -> Callgeist -> servers.
     const ai = $('#flowAi'), servers = $('#flowServers')
-    ai.replaceChildren(ai.firstElementChild); servers.replaceChildren(servers.firstElementChild)
+    ai.replaceChildren(ai.firstElementChild!); servers.replaceChildren(servers.firstElementChild!)
     for (const client of account.clients.slice(0, 5)) {
       const chip = el(ai, 'div', '', 'chip')
       aiIcon(chip, client.name)
@@ -243,9 +259,9 @@ async function showConnections() {
     el(servers, 'button', '+ Add server', 'chip ghost').onclick = () => openAdd()
     wire($('#myFlow'))
 
-    $('#statServers').textContent = mine.length
-    $('#statTools').textContent = (d.tools ?? []).filter(t => t.name.includes('__')).length
-    $('#statAi').textContent = account.clients.length
+    $('#statServers').textContent = String(mine.length)
+    $('#statTools').textContent = String((d.tools ?? []).filter(t => t.name.includes('__')).length)
+    $('#statAi').textContent = String(account.clients.length)
 
     for (const [prefix, provider] of mine) {
       const row = el(list, 'div', '', 'row')
@@ -271,12 +287,12 @@ async function showConnections() {
     list.hidden = count === 0
     $('#noServers').hidden = count > 0
     // Setup shows until both steps are done; after that the page is just the overview.
-    const done = (account.clients.length > 0) + (mine.length > 0)
+    const done = Number(account.clients.length > 0) + Number(mine.length > 0)
     $('#stepAi').classList.toggle('done', account.clients.length > 0)
     $('#stepTools').classList.toggle('done', mine.length > 0)
     $('#start').hidden = done === 2
     requestAnimationFrame(() => { $('#progressBar').style.width = (done / 2 * 100) + '%' })
-  } catch (e) { $('#toolsLoading').textContent = e.message }
+  } catch (e) { $('#toolsLoading').textContent = errorText(e) }
 
   const query = new URLSearchParams(location.search)
   const name = titleOf(query.get('prefix') ?? '')
@@ -290,7 +306,7 @@ async function showConnections() {
 }
 
 // "Uses" line of an app: each server it calls, with that server's logo.
-async function sourcesLine(line, app) {
+async function sourcesLine(line: HTMLElement, app: AppSummary) {
   const prefixes = [...new Set(app.tools.filter(t => t.includes('__')).map(t => t.split('__')[0]))]
   if (!prefixes.length) { line.textContent = 'Callgeist'; return }
   const urls = Object.fromEntries(connected(await loadDiscovery().catch(() => ({ providers: {} }))).map(([prefix, p]) => [prefix, p.url]))
@@ -304,8 +320,8 @@ async function sourcesLine(line, app) {
 async function showRecentApps() {
   const box = $('#recentApps')
   try {
-    const apps = JSON.parse((await tool('list_apps')).content[0].text)
-    $('#statApps').textContent = apps.length
+    const apps: AppSummary[] = JSON.parse(((await tool('list_apps')).content[0] as TextContent).text)
+    $('#statApps').textContent = String(apps.length)
     box.replaceChildren()
     for (const app of apps.slice(0, 4)) {
       const row = el(box, 'a', '', 'row')
@@ -320,19 +336,19 @@ async function showRecentApps() {
 }
 
 // Public servers to try: one click adds a server that needs no sign-in.
-const sameUrl = (a, b) => a.replace(/\/+$/, '') === b.replace(/\/+$/, '')
-function addPublic(server, button) {
+const sameUrl = (a: string, b: string) => a.replace(/\/+$/, '') === b.replace(/\/+$/, '')
+function addPublic(server: PublicServer, button: HTMLButtonElement) {
   const taken = new Set(Object.keys(discovery?.providers ?? {}))
   let prefix = server.prefix
   for (let n = 2; taken.has(prefix); n++) prefix = server.prefix + '-' + n
   button.disabled = true
   button.textContent = 'Adding…'
-  post('/connections/update', { action: 'connect', url: server.url, prefix })
+  post<{ redirect?: string }>('/connections/update', { action: 'connect', url: server.url, prefix })
     .then(({ redirect }) => location.assign(redirect || '/connections?' + new URLSearchParams({ status: 'connected', prefix })))
-    .catch(e => { toast(e.message, true); button.disabled = false; button.textContent = 'Add' })
+    .catch(e => { toast(errorText(e), true); button.disabled = false; button.textContent = 'Add' })
 }
-function showPublicServers(mine) {
-  const has = server => mine.some(([, p]) => sameUrl(p.url, server.url))
+function showPublicServers(mine: [string, Provider][]) {
+  const has = (server: PublicServer) => mine.some(([, p]) => sameUrl(p.url, server.url))
   const grid = $('#tryList')
   grid.replaceChildren()
   for (const server of publicServers) {
@@ -358,49 +374,49 @@ function showPublicServers(mine) {
   }
 }
 
-async function disconnect(prefix) {
+async function disconnect(prefix: string) {
   if (!confirm('Disconnect ' + titleOf(prefix) + '? Apps that use it stop working until you connect it again.')) return
   try {
     await post('/connections/update', { action: 'disconnect', prefix })
     location.assign('/connections?' + new URLSearchParams({ status: 'disconnected', prefix }))
-  } catch (e) { toast(e.message, true) }
+  } catch (e) { toast(errorText(e), true) }
 }
 
-const endpoint = $('#endpoint')
-const prefixInput = $('#prefix')
-const clientId = $('#clientId')
+const endpoint = $<HTMLInputElement>('#endpoint')
+const prefixInput = $<HTMLInputElement>('#prefix')
+const clientId = $<HTMLInputElement>('#clientId')
 $('#callback').textContent = location.origin + '/connections/callback'
 // "Add server" is on every page: paste a link, or ask the AI to move existing servers.
 function openAdd() {
   closeDialogs()
   $('#connectError').textContent = ''
-  $('#connectForm').reset()
+  $<HTMLFormElement>('#connectForm').reset()
   prefixEdited = false
   if (!$('#tryQuick').children.length) loadDiscovery().then(d => showPublicServers(connected(d))).catch(() => {})
-  $('#connectDialog').showModal()
+  $<HTMLDialogElement>('#connectDialog').showModal()
 }
-function closeDialogs() { for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close() }
-for (const button of document.querySelectorAll('[data-open-add]')) button.onclick = openAdd
-$('#copyAsk').onclick = () => copy($('#copyAsk'), $('#moveAsk').textContent)
+function closeDialogs() { for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) dialog.close() }
+for (const button of document.querySelectorAll<HTMLElement>('[data-open-add]')) button.onclick = openAdd
+$('#copyAsk').onclick = () => copy($('#copyAsk'), $('#moveAsk').textContent!)
 
-async function connect(url, prefix, client) {
-  $('#connect').disabled = true
+async function connect(url: string, prefix: string, client?: string) {
+  $<HTMLButtonElement>('#connect').disabled = true
   $('#connectError').textContent = ''
   try {
-    const { redirect } = await post('/connections/update', { action: 'connect', url, prefix, clientId: client })
+    const { redirect } = await post<{ redirect?: string }>('/connections/update', { action: 'connect', url, prefix, clientId: client })
     location.assign(redirect || '/connections?' + new URLSearchParams({ status: 'connected', prefix }))
   } catch (e) {
-    $('#connectError').textContent = e.message
-    $('#connect').disabled = false
+    $('#connectError').textContent = errorText(e)
+    $<HTMLButtonElement>('#connect').disabled = false
   }
 }
 // The short name comes from the link (mcp.linear.app -> linear) until the person edits it.
-function nameFor(link) {
+function nameFor(link: string) {
   let host
   try { host = new URL(link).hostname.toLowerCase() } catch { return '' }
   const labels = host.split('.')
   const generic = ['co', 'com', 'org', 'net', 'ac', 'gov', 'edu']
-  const main = labels.length > 2 && generic.includes(labels.at(-2)) ? labels.at(-3) : labels.length > 1 ? labels.at(-2) : labels[0]
+  const main = labels.length > 2 && generic.includes(labels.at(-2)!) ? labels.at(-3) : labels.length > 1 ? labels.at(-2) : labels[0]
   const base = (main ?? '').replace(/[^a-z0-9-]/g, '').replace(/^-+/, '').slice(0, 24) || 'server'
   const taken = new Set(Object.keys(discovery?.providers ?? {}))
   let name = base
@@ -437,7 +453,7 @@ function showPasskeys() {
     const remove = el(row, 'button', 'Remove', 'btn sm ghost')
     remove.onclick = async () => {
       if (!confirm('Remove this passkey? You can still log in with your account key.')) return
-      try { await deletePasskey(key.id); await refreshAccount(); showPasskeys(); toast('Passkey removed') } catch (e) { toast(e.message, true) }
+      try { await deletePasskey(key.id); await refreshAccount(); showPasskeys(); toast('Passkey removed') } catch (e) { toast(errorText(e), true) }
     }
   }
   const add = $('#addPasskeySetting')
@@ -447,7 +463,7 @@ function showPasskeys() {
       const saved = await addPasskey('Callgeist ' + account.account)
       if (!saved) return
       await refreshAccount(); showPasskeys(); toast('Passkey saved')
-    } catch (e) { toast(e.message, true) }
+    } catch (e) { toast(errorText(e), true) }
   }
 }
 
@@ -457,11 +473,11 @@ function showSettings() {
   $('#copyUrl').onclick = () => copy($('#copyUrl'), url)
   $('#commands').textContent = 'claude mcp add --transport http callgeist ' + url + '\n\ncodex mcp add callgeist --url ' + url
   $('#cliCommands').textContent = 'claude mcp add --transport http callgeist ' + url + '\n\ncodex mcp add callgeist --url ' + url + '\ncodex mcp login callgeist\n\ngemini mcp add --transport http callgeist ' + url
-  for (const [id, key] of [['#installCursor', 'cursor'], ['#installVscode', 'vscode'], ['#installLmstudio', 'lmstudio'], ['#installGoose', 'goose']]) $(id).href = account.installLinks[key]
-  for (const tab of document.querySelectorAll('[data-tab]')) {
+  for (const [id, key] of [['#installCursor', 'cursor'], ['#installVscode', 'vscode'], ['#installLmstudio', 'lmstudio'], ['#installGoose', 'goose']]) $<HTMLAnchorElement>(id).href = account.installLinks[key]
+  for (const tab of document.querySelectorAll<HTMLElement>('[data-tab]')) {
     tab.onclick = () => {
       for (const other of document.querySelectorAll('[data-tab]')) other.setAttribute('aria-selected', String(other === tab))
-      for (const panel of document.querySelectorAll('[data-panel]')) panel.hidden = panel.dataset.panel !== tab.dataset.tab
+      for (const panel of document.querySelectorAll<HTMLElement>('[data-panel]')) panel.hidden = panel.dataset.panel !== tab.dataset.tab
     }
   }
   $('#accountId').textContent = account.account + ' · created ' + when(account.createdAt)
@@ -484,7 +500,7 @@ function showSettings() {
         account.clients = account.clients.filter(c => c.id !== client.id)
         showSettings()
         toast('Access removed')
-      } catch (e) { toast(e.message, true) }
+      } catch (e) { toast(errorText(e), true) }
     }
   }
 
@@ -494,30 +510,30 @@ function showSettings() {
     $('#rotateForm').hidden = false
     $('#rotateDone').hidden = true
     $('#rotateError').textContent = ''
-    $('#rotateKey').value = ''
-    $('#rotateDialog').showModal()
+    $<HTMLInputElement>('#rotateKey').value = ''
+    $<HTMLDialogElement>('#rotateDialog').showModal()
   }
   $('#rotateForm').onsubmit = async event => {
     event.preventDefault()
     try {
-      const { key } = await post('/account/key', { key: $('#rotateKey').value.trim() })
+      const { key } = await post<{ key: string }>('/account/key', { key: $<HTMLInputElement>('#rotateKey').value.trim() })
       $('#newKey').textContent = key
       $('#copyNewKey').onclick = () => copy($('#copyNewKey'), key)
       $('#rotateForm').hidden = true
       $('#rotateDone').hidden = false
-    } catch (e) { $('#rotateError').textContent = e.message }
+    } catch (e) { $('#rotateError').textContent = errorText(e) }
   }
 
   $('#openDelete').onclick = () => {
     $('#deleteError').textContent = ''
-    $('#deleteKey').value = ''
-    $('#deleteDialog').showModal()
+    $<HTMLInputElement>('#deleteKey').value = ''
+    $<HTMLDialogElement>('#deleteDialog').showModal()
   }
   $('#deleteForm').onsubmit = async event => {
     event.preventDefault()
     try {
-      await post('/account/delete', { key: $('#deleteKey').value.trim() })
+      await post('/account/delete', { key: $<HTMLInputElement>('#deleteKey').value.trim() })
       location.assign('/')
-    } catch (e) { $('#deleteError').textContent = e.message }
+    } catch (e) { $('#deleteError').textContent = errorText(e) }
   }
 }

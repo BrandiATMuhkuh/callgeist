@@ -8,12 +8,12 @@
 import { classifyHost, isPublicRoutableHost } from '@better-auth/core/utils/host'
 
 export const allowLoopback = process.env.CALLGEIST_ALLOW_LOOPBACK === '1'
-const loopback = address => address === '127.0.0.1' || address === '::1'
-const allowed = address => isPublicRoutableHost(address) || (allowLoopback && loopback(address))
+const loopback = (address: string) => address === '127.0.0.1' || address === '::1'
+const allowed = (address: string) => isPublicRoutableHost(address) || (allowLoopback && loopback(address))
 
 // Every address the hostname resolves to, all checked; IPv4 first, since many
 // networks have no IPv6 route.
-async function checkedAddresses(hostname) {
+async function checkedAddresses(hostname: string) {
   const literal = classifyHost(hostname)
   if (literal.literal !== 'fqdn') {
     if (!allowed(literal.canonical)) throw new TypeError('Blocked: ' + hostname + ' is not a public address')
@@ -24,12 +24,12 @@ async function checkedAddresses(hostname) {
   for (const address of addresses) {
     if (!allowed(address)) throw new TypeError('Blocked: ' + hostname + ' resolves to a non-public address')
   }
-  return [...new Set(addresses)].sort((a, b) => a.includes(':') - b.includes(':'))
+  return [...new Set(addresses)].sort((a, b) => Number(a.includes(':')) - Number(b.includes(':')))
 }
 // Errors where nothing reached the server, so the next address may be tried.
-const unreachable = new Set(['EHOSTUNREACH', 'ENETUNREACH', 'ECONNREFUSED', 'ETIMEDOUT', 'ConnectionRefused', 'ConnectionClosed'])
+const unreachable = new Set<unknown>(['EHOSTUNREACH', 'ENETUNREACH', 'ECONNREFUSED', 'ETIMEDOUT', 'ConnectionRefused', 'ConnectionClosed'])
 
-export async function safeFetch(input, init) {
+export async function safeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const req = new Request(input, init)
   const url = new URL(req.url)
   const hostname = url.hostname.replace(/^\[|\]$/g, '')
@@ -52,7 +52,10 @@ export async function safeFetch(input, init) {
         ...(url.protocol === 'https:' && { tls: { serverName: hostname } })
       })
     } catch (e) {
-      if (i === addresses.length - 1 || !unreachable.has(e?.code)) throw e
+      const code = typeof e === 'object' && e !== null && 'code' in e ? e.code : undefined
+      if (i === addresses.length - 1 || !unreachable.has(code)) throw e
     }
   }
+  // Not reached: the last address returns or throws above.
+  throw new TypeError('No DNS addresses for ' + hostname)
 }

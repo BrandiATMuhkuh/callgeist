@@ -1,12 +1,16 @@
 import { SkillsClient, SKILLS_EXTENSION_ID } from '@modelcontextprotocol/client/ext/skills'
 import { z } from 'zod'
+import type { Client } from '@modelcontextprotocol/client'
+import type { Skill, SkillResourceEntry } from '@modelcontextprotocol/client/ext/skills'
+import type { Server, Resource, ReadResourceResult, TextResourceContents } from '@modelcontextprotocol/server'
 
 export const extensions = { [SKILLS_EXTENSION_ID]: {} }
 const cache = { ttlMs: 0, cacheScope: 'private' }
-const instructionsUri = prefix => 'callgeist://instructions/' + prefix
+const instructionsUri = (prefix: string) => 'callgeist://instructions/' + prefix
 
-function methodMissing(error) {
-  if (error.code === -32601) return true
+function methodMissing(error: unknown) {
+  if (!(error instanceof Error)) return false
+  if ('code' in error && error.code === -32601) return true
   const body = error.message.match(/^Error POSTing to endpoint: (.*)$/s)?.[1]
   if (!body) return false
   try { return JSON.parse(body).error?.code === -32601 }
@@ -15,20 +19,20 @@ function methodMissing(error) {
 
 // Put the provider in the path so even case-sensitive prefixes stay distinct.
 // Keep the original file hierarchy for relative references in skill manifests.
-export function wrap(prefix, uri) {
+export function wrap(prefix: string, uri: string) {
   if (uri.startsWith('skill://')) return 'skill://callgeist/' + prefix + '/' + uri.slice(8)
   return 'callgeist://resources/' + prefix + '/' + uri
 }
 
-function wrapSkill(prefix, skill) {
-  const file = item => ({ ...item, uri: wrap(prefix, item.uri) })
+function wrapSkill(prefix: string, skill: Skill): Skill {
+  const file = <T extends { uri: string }>(item: T): T => ({ ...item, uri: wrap(prefix, item.uri) })
   return { ...file(skill), resources: Array.isArray(skill.resources) ? skill.resources.map(file) : skill.resources }
 }
 
-async function pages(list, key) {
-  const items = []
-  const seen = new Set()
-  let cursor
+async function pages<K extends string, P extends Record<K, unknown[]> & { nextCursor?: string }>(list: (params: { cursor?: string }, options: { timeout: number }) => Promise<P>, key: K) {
+  const items: P[K][number][] = []
+  const seen = new Set<string | undefined>()
+  let cursor: string | undefined
   do {
     if (seen.has(cursor) || seen.size >= 100) throw Error('Invalid or excessive pagination')
     seen.add(cursor)
@@ -39,21 +43,26 @@ async function pages(list, key) {
   return items
 }
 
+// A resource Callgeist serves itself (the app viewers).
+export interface LocalEntry { resource: Resource, read(): Promise<ReadResourceResult> }
+
 // `own` is Callgeist's own skill ({ skill, file }): listed first, read like a resource.
-export function registerResources(server, sources, visible, local, own) {
+export function registerResources(server: Pick<Server, 'setRequestHandler'>, sources: Map<string, Client>, visible: (prefix: string) => boolean,
+  local: LocalEntry[], own?: { skill: Skill & { resources: SkillResourceEntry[] }, file: TextResourceContents }) {
   const entries = () => [...sources].filter(([prefix]) => visible(prefix))
-  function resolve(uri) {
+  function resolve(uri: string) {
     const match = /^(skill:\/\/callgeist|callgeist:\/\/resources)\/([^/]+)\/(.+)$/.exec(uri)
-    if (!match || !sources.has(match[2]) || !visible(match[2])) throw Error('Unknown resource')
+    const client = match && sources.get(match[2])
+    if (!match || !client || !visible(match[2])) throw Error('Unknown resource')
     const [, kind, prefix, path] = match
-    return { client: sources.get(prefix), prefix, original: kind.startsWith('skill:') ? 'skill://' + path : path }
+    return { client, prefix, original: kind.startsWith('skill:') ? 'skill://' + path : path }
   }
-  async function collect(method, read, optional = false) {
-    const errors = {}
+  async function collect<T>(method: string, read: (prefix: string, client: Client) => Promise<T[]>, optional = false) {
+    const errors: Record<string, string> = {}
     const lists = await Promise.all(entries().map(async ([prefix, client]) => {
       try { return await read(prefix, client) }
       catch (e) {
-        if (!optional || !methodMissing(e)) errors[prefix] = method + ' · ' + e.message
+        if (!optional || !methodMissing(e)) errors[prefix] = method + ' · ' + (e instanceof Error ? e.message : String(e))
         return []
       }
     }))
@@ -90,15 +99,15 @@ export function registerResources(server, sources, visible, local, own) {
     const byUri = new Map(items.map(item => [item.uri, item]))
     const listing = await skills()
     for (const skill of listing.items) {
-      const files = Array.isArray(skill.resources) ? skill.resources : [skill]
+      const files: { uri: string, size?: number }[] = Array.isArray(skill.resources) ? skill.resources : [skill]
       for (const file of files) {
         const { prefix } = resolve(file.uri)
         const entry = file.uri === skill.uri
-        const resource = byUri.get(file.uri) ?? {
+        const resource: Resource = byUri.get(file.uri) ?? {
           uri: file.uri, name: prefix + '__' + skill.frontmatter.name + '/' + file.uri.slice(skill.uri.lastIndexOf('/') + 1),
           size: file.size
         }
-        if (entry) Object.assign(resource, { title: skill.frontmatter.metadata?.name ?? skill.frontmatter.name, mimeType: 'text/markdown', description: skill.frontmatter.description })
+        if (entry) Object.assign(resource, { title: (skill.frontmatter.metadata as { name?: string } | undefined)?.name ?? skill.frontmatter.name, mimeType: 'text/markdown', description: skill.frontmatter.description })
         byUri.set(file.uri, resource)
       }
     }

@@ -1,7 +1,15 @@
 // Developer tools: every raw MCP tool and resource of the account, callable by hand,
 // plus the last requests this page sent. Same in-process MCP client as the app.
-const $ = selector => document.querySelector(selector)
-function el(parent, tag, text, className) {
+import type { CallToolResult, ReadResourceResult, Resource, Tool } from '@modelcontextprotocol/client'
+import type { McpUiToolMeta } from '@modelcontextprotocol/ext-apps'
+
+// The JSON the page's own endpoints answer with (see index.ts).
+interface Trace { id: string | number, method: string, tool?: string, input?: string }
+interface AppInfo { providers?: Record<string, { url: string, version?: string }>, failures?: Record<string, string>, tools: Tool[], version: string }
+interface SchemaField { type?: string, default?: string, description?: string }
+
+const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector(selector) as T
+function el<K extends keyof HTMLElementTagNameMap>(parent: Element | null | undefined, tag: K, text?: string, className?: string) {
   const node = document.createElement(tag)
   if (text) node.textContent = text
   if (className) node.className = className
@@ -9,10 +17,10 @@ function el(parent, tag, text, className) {
   return node
 }
 async function trace() {
-  const { requests } = await (await fetch('/trace')).json()
+  const { requests }: { requests: Trace[] } = await (await fetch('/trace')).json()
   if (requests.length) $('#trace pre').textContent = requests.map(r => ['#' + r.id, r.method, r.tool, r.input].filter(Boolean).join('   ')).join('\n')
 }
-async function postJson(path, body) {
+async function postJson<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch(path, { method: 'POST', body: JSON.stringify(body) })
   trace()
   if (!response.ok) throw Error(await response.text())
@@ -20,10 +28,10 @@ async function postJson(path, body) {
 }
 
 const response = await fetch('/app')
-if (response.status === 401) location.replace('/login')
-const { providers = {}, failures = {}, tools, version } = await response.json()
-const visible = tools.filter(t => !t._meta?.ui?.visibility?.every(v => v === 'app'))
-const prefixes = Object.keys(providers).sort()
+if (response.status === 401) { location.replace('/login'); await new Promise(() => {}) } // stop here while the browser leaves
+const { providers = {}, failures = {}, tools, version }: AppInfo = await response.json()
+const visible = tools.filter(t => !(t._meta?.ui as McpUiToolMeta | undefined)?.visibility?.every(v => v === 'app')) // _meta is untyped in the SDK
+const prefixes: (string | null)[] = Object.keys(providers).sort()
 $('#summary').textContent = 'MCP ' + version + ' · ' + visible.length + ' tools · ' + prefixes.length + ' servers'
 if (visible.some(t => !t.name.includes('__'))) prefixes.push(null)
 for (const prefix of prefixes) {
@@ -32,7 +40,7 @@ for (const prefix of prefixes) {
   const summary = el(folder, 'summary', prefix ?? 'callgeist')
   el(summary, 'small', String(own.length))
   const body = el(folder, 'div')
-  const provider = providers[prefix]
+  const provider = providers[String(prefix)] // String(): same key lookup as before, null included
   el(body, 'p', prefix ? [provider.url, provider.version].filter(Boolean).join(' · ') : 'Built in: search, call and apps', 'meta')
   for (const tool of own) {
     const button = el(body, 'button')
@@ -50,22 +58,22 @@ for (const [prefix, reason] of Object.entries(failures)) {
 }
 trace()
 
-function selectTool(tool, selected) {
+function selectTool(tool: Tool, selected: HTMLButtonElement) {
   for (const button of document.querySelectorAll('#groups button')) button.setAttribute('aria-pressed', String(button === selected))
   $('#toolHint').hidden = true
-  const form = $('#toolForm')
+  const form = $<HTMLFormElement>('#toolForm')
   form.hidden = false
-  form.querySelector('h3').textContent = tool.name
+  form.querySelector('h3')!.textContent = tool.name
   $('#toolDescription').textContent = tool.description ?? ''
   const fields = $('#fields')
-  const output = form.querySelector('pre')
+  const output = form.querySelector('pre')!
   const route = $('#route')
   fields.replaceChildren()
   output.hidden = true
   route.textContent = ''
   const schema = tool.inputSchema
-  const entries = Object.entries(schema.properties ?? {})
-  let read
+  const entries = Object.entries(schema.properties ?? {}) as [string, SchemaField][] // JSON Schema, untyped in the SDK
+  let read: () => Record<string, unknown>
   if (!entries.length) {
     el(fields, 'p', 'No input.', 'faint')
     read = () => ({})
@@ -95,20 +103,21 @@ function selectTool(tool, selected) {
     output.hidden = false
     output.textContent = 'Calling…'
     try {
-      const result = await postJson('/call', { name: tool.name, arguments: read() })
+      const result = await postJson<CallToolResult>('/call', { name: tool.name, arguments: read() })
       if (mine !== form.onsubmit) return
-      const receipt = result._meta?.['callgeist.com/route']
+      const receipt = result._meta?.['callgeist.com/route'] as { provider: string, tool: string } | undefined // set by Callgeist's call_tool
       if (receipt) route.textContent = 'Routed by Callgeist → ' + receipt.provider + ' → ' + receipt.tool
-      const text = result.content?.[0]?.text
-      let value = result
+      const first = result.content?.[0]
+      const text = first?.type === 'text' ? first.text : undefined
+      let value: unknown = result
       if (result.content?.length === 1 && text && !result.isError) { try { value = JSON.parse(text) } catch { value = text } }
       output.textContent = (result.isError ? 'Tool error\n' : '') + (typeof value === 'string' ? value : JSON.stringify(value, null, 2))
-    } catch (e) { if (mine === form.onsubmit) output.textContent = e.message }
+    } catch (e) { if (mine === form.onsubmit) output.textContent = e instanceof Error ? e.message : String(e) }
   }
 }
 
 // Resources and skills, as a file tree.
-function resourcePath(resource) {
+function resourcePath(resource: Resource) {
   const skill = /^skill:\/\/callgeist\/([^/]+)\/(.+)$/.exec(resource.uri)
   if (skill) return [skill[1], 'Skills', ...skill[2].split('/')]
   const instructions = /^callgeist:\/\/instructions\/([^/]+)$/.exec(resource.uri)
@@ -117,17 +126,17 @@ function resourcePath(resource) {
   if (remote) return [remote[1], 'Resources', resource.title || resource.name.slice(remote[1].length + 2)]
   return ['callgeist', resource.title || resource.name]
 }
-let activeFile
+let activeFile: HTMLButtonElement | undefined
 try {
-  const { resources, errors } = await postJson('/resources', {})
+  const { resources, errors } = await postJson<{ resources: Resource[], errors: Record<string, string> }>('/resources', {})
   const files = $('#files')
   const skills = resources.filter(r => /(^|\/)SKILL\.md([?#]|$)/i.test(r.uri)).length
   $('#fileStatus').textContent = [resources.length + ' resources · ' + skills + ' skills', ...Object.entries(errors).map(([n, e]) => n + ': ' + e)].join(' · ')
-  const folders = new Map()
+  const folders = new Map<string, HTMLDivElement>()
   for (const resource of resources) {
     const path = resourcePath(resource)
-    const name = path.pop()
-    let parent = files
+    const name = path.pop()!
+    let parent: HTMLElement = files
     for (const [depth, folder] of path.entries()) {
       const key = JSON.stringify(path.slice(0, depth + 1))
       if (!folders.has(key)) {
@@ -136,7 +145,7 @@ try {
         el(node, 'summary', folder)
         folders.set(key, el(node, 'div'))
       }
-      parent = folders.get(key)
+      parent = folders.get(key)!
     }
     const button = el(parent, 'button', name)
     button.onclick = async () => {
@@ -149,9 +158,9 @@ try {
       preview.hidden = false
       preview.textContent = 'Reading…'
       try {
-        const contents = await postJson('/read', { uri: resource.uri })
-        if (activeFile === button) preview.textContent = contents.map(c => c.text ?? '[Binary · ' + (c.mimeType ?? 'unknown') + ']').join('\n')
-      } catch (e) { if (activeFile === button) preview.textContent = e.message }
+        const contents = await postJson<ReadResourceResult['contents']>('/read', { uri: resource.uri })
+        if (activeFile === button) preview.textContent = contents.map(c => ('text' in c ? c.text : undefined) ?? '[Binary · ' + (c.mimeType ?? 'unknown') + ']').join('\n')
+      } catch (e) { if (activeFile === button) preview.textContent = e instanceof Error ? e.message : String(e) }
     }
   }
-} catch (e) { $('#fileStatus').textContent = e.message }
+} catch (e) { $('#fileStatus').textContent = e instanceof Error ? e.message : String(e) }

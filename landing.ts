@@ -4,11 +4,11 @@
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 const ns = 'http://www.w3.org/2000/svg'
 
-export function draw(flow) {
+export function draw(flow: HTMLElement | null) {
   if (!flow || flow.offsetParent === null) return
-  const svg = flow.querySelector('svg.wires')
+  const svg = flow.querySelector<SVGSVGElement>('svg.wires')!
   const box = flow.getBoundingClientRect()
-  const hub = flow.querySelector('.hub').getBoundingClientRect()
+  const hub = flow.querySelector('.hub')!.getBoundingClientRect()
   const hx = hub.left + hub.width / 2 - box.left, hy = hub.top + hub.height / 2 - box.top
   const stacked = getComputedStyle(flow).gridTemplateColumns.split(' ').length === 1
   svg.replaceChildren()
@@ -16,7 +16,7 @@ export function draw(flow) {
   let i = 0
   for (const chip of flow.querySelectorAll('.chip')) {
     const r = chip.getBoundingClientRect()
-    const toServer = chip.closest('[data-side]').dataset.side === 'servers'
+    const toServer = chip.closest<HTMLElement>('[data-side]')!.dataset.side === 'servers'
     let x, y, d
     if (stacked) {
       x = r.left + r.width / 2 - box.left
@@ -56,14 +56,14 @@ export function draw(flow) {
 }
 
 // Redraw whenever the picture changes size (also when it first becomes visible).
-export function wire(flow) {
+export function wire(flow: HTMLElement | null) {
   if (!flow || flow.dataset.wired) return draw(flow)
   flow.dataset.wired = '1'
   new ResizeObserver(() => draw(flow)).observe(flow)
   document.fonts?.ready.then(() => draw(flow))
 }
 wire(document.getElementById('flow'))
-import './stream.js'
+import './stream.ts'
 
 const reveal = new IntersectionObserver(entries => {
   for (const entry of entries) if (entry.isIntersecting) {
@@ -71,7 +71,7 @@ const reveal = new IntersectionObserver(entries => {
     reveal.unobserve(entry.target)
   }
 }, { rootMargin: '0px 0px -10% 0px' })
-document.querySelectorAll('.reveal').forEach((el, n) => {
+document.querySelectorAll<HTMLElement>('.reveal').forEach((el, n) => {
   el.style.transitionDelay = (n % 4) * 70 + 'ms'
   reveal.observe(el)
 })
@@ -82,28 +82,30 @@ const connect = document.getElementById('heroConnect')
 if (connect) {
   const url = location.origin + '/mcp'
   const config = btoa(JSON.stringify({ url }))
-  const hint = document.getElementById('connectHint')
-  const copy = async (text, note) => {
-    try { await navigator.clipboard.writeText(text) } catch {}
+  const hint = document.getElementById('connectHint')!
+  const copy = async (text: string, note?: string) => {
+    try { await navigator.clipboard.writeText(text) } catch { /* clipboard denied: the hint still shows */ }
     if (note) hint.innerHTML = note
   }
-  const pick = (id, note) => {
+  const pick = (id: string, note: string) => {
     for (const to of connect.querySelectorAll('.to')) to.classList.toggle('on', to.id === id)
     hint.innerHTML = note
   }
-  document.getElementById('heroUrl').textContent = url
-  document.getElementById('heroCopy').onclick = async event => {
+  document.getElementById('heroUrl')!.textContent = url
+  document.getElementById('heroCopy')!.onclick = async event => {
     await copy(url)
-    event.target.textContent = 'Copied'
-    setTimeout(() => { event.target.textContent = 'Copy' }, 1600)
+    const button = event.target as HTMLElement // the clicked Copy button
+    button.textContent = 'Copied'
+    setTimeout(() => { button.textContent = 'Copy' }, 1600)
   }
-  document.getElementById('toCursor').href = 'cursor://anysphere.cursor-deeplink/mcp/install?' + new URLSearchParams({ name: 'callgeist', config })
-  document.getElementById('toVscode').href = 'https://vscode.dev/redirect?url=' + encodeURIComponent('vscode:mcp/install?' + encodeURIComponent(JSON.stringify({ name: 'callgeist', type: 'http', url })))
-  document.getElementById('toClaude').onclick = () => { copy(url); pick('toClaude', '<b>Link copied.</b> In Claude: <b>Add custom connector</b>, paste it, click Connect. You create your account in the sign-in window.') }
-  document.getElementById('toChatgpt').onclick = () => { copy(url); pick('toChatgpt', '<b>Link copied.</b> In ChatGPT: <b>+ Add custom MCP server</b>, paste it. You create your account in the sign-in window.') }
-  document.getElementById('toCursor').onclick = () => pick('toCursor', 'Opens Cursor and adds Callgeist. Cursor then asks you to sign in or create an account.')
-  document.getElementById('toVscode').onclick = () => pick('toVscode', 'Opens VS Code and adds Callgeist. It then asks you to sign in or create an account.')
-  document.getElementById('toCode').onclick = () => {
+  // getElementById can't say these are links.
+  ;(document.getElementById('toCursor') as HTMLAnchorElement).href = 'cursor://anysphere.cursor-deeplink/mcp/install?' + new URLSearchParams({ name: 'callgeist', config })
+  ;(document.getElementById('toVscode') as HTMLAnchorElement).href = 'https://vscode.dev/redirect?url=' + encodeURIComponent('vscode:mcp/install?' + encodeURIComponent(JSON.stringify({ name: 'callgeist', type: 'http', url })))
+  document.getElementById('toClaude')!.onclick = () => { copy(url); pick('toClaude', '<b>Link copied.</b> In Claude: <b>Add custom connector</b>, paste it, click Connect. You create your account in the sign-in window.') }
+  document.getElementById('toChatgpt')!.onclick = () => { copy(url); pick('toChatgpt', '<b>Link copied.</b> In ChatGPT: <b>+ Add custom MCP server</b>, paste it. You create your account in the sign-in window.') }
+  document.getElementById('toCursor')!.onclick = () => pick('toCursor', 'Opens Cursor and adds Callgeist. Cursor then asks you to sign in or create an account.')
+  document.getElementById('toVscode')!.onclick = () => pick('toVscode', 'Opens VS Code and adds Callgeist. It then asks you to sign in or create an account.')
+  document.getElementById('toCode')!.onclick = () => {
     const command = `claude mcp add --transport http callgeist ${url}`
     copy(command, `<b>Command copied.</b> Run <code>${command}</code>, then <code>/mcp</code> in Claude Code to sign in.`)
     pick('toCode', hint.innerHTML)
@@ -123,7 +125,7 @@ if (notTo) {
       setTimeout(() => {
         notTo.textContent = `${vendors[n]}.`
         notTo.classList.replace('out', 'in')
-        notTo.offsetWidth // start the slide-in from below
+        void notTo.offsetWidth // start the slide-in from below
         notTo.classList.remove('in')
       }, 450)
     }, 2200)

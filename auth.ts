@@ -7,7 +7,7 @@ import { mcp } from '@better-auth/mcp'
 import { cimd } from '@better-auth/cimd'
 import { fetchClientMetadataResource } from '@better-auth/cimd/node'
 import { passkey } from '@better-auth/passkey'
-import { authDatabase, randomText } from './db.js'
+import { authDatabase, randomText } from './db.ts'
 
 export const baseURL = process.env.CALLGEIST_URL ?? 'http://localhost:4400'
 export const resource = baseURL + '/mcp'
@@ -56,7 +56,7 @@ export function newAccountKey() {
   const account = randomText(9).toLowerCase().replace(/[^a-z0-9]/g, '0').slice(0, 12)
   return `cg_${account}_${randomText(32)}`
 }
-export function credentialsFor(accountKey) {
+export function credentialsFor(accountKey: unknown) {
   const match = keyPattern.exec(String(accountKey ?? '').trim())
   if (!match) return null
   return { email: match[1] + '@accounts.callgeist.invalid', password: match[2] }
