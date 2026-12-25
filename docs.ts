@@ -2,7 +2,6 @@
 // Both are in docs.html.
 import { phoneMenu } from './menu.ts'
 
-phoneMenu()
 const doc = document.getElementById('doc')!
 const toc = document.getElementById('toc')!
 const slug = (text: string) =>
@@ -35,6 +34,7 @@ fetch('/account/info').then((r) => {
     nav.append(a)
   }
   nav.hidden = false
+  phoneMenu() // logged out there is only one tab, so no menu
   document.getElementById('docsUser')!.hidden = false
 }, loggedOut)
 

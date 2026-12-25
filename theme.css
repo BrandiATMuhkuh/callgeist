@@ -107,19 +107,22 @@ p {
   line-height: 1.1;
 }
 .logo small {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font: 500 10px/1 var(--mono);
   color: var(--accent);
   letter-spacing: 0.02em;
 }
 /* "alpha": Callgeist is an early experiment. Shown on every page, phones included. */
+.logo small em {
+  font-style: normal;
+}
 .logo .stage {
-  align-self: flex-start;
-  margin-top: 2px;
-  padding: 2px 6px;
+  padding: 1px 5px;
   border: 1px solid var(--accent);
   border-radius: 999px;
-  font: 500 10px/1 var(--mono);
+  font: 500 9px/1 var(--mono);
   font-style: normal;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -373,13 +376,10 @@ dialog .actions {
     display: flex;
     align-items: center;
   }
+  /* Phones: only the ghost and the alpha pill. */
   .logo b,
-  .logo small {
+  .logo small em {
     display: none;
-  }
-  .logo .stage {
-    align-self: center;
-    margin-top: 0;
   }
   /* Phones: the page tabs fold into the menu button (menu.ts) and open as a list under the header. */
   .header .in {
