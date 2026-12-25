@@ -66,4 +66,10 @@ Issues are welcome: bugs, ideas, MCP servers that don't work. Pull requests are 
 
 ## License
 
-[MIT](LICENSE). The third-party logos in `brand/` are trademarks of their owners; see `brand/LICENSE.md`.
+[MIT](LICENSE). The MIT license covers the code, not the third-party logos.
+
+## Trademarks
+
+Callgeist is not affiliated with, endorsed by or sponsored by OpenAI, Anthropic, Google, Microsoft, GitHub, Cursor, Linear, Notion, Sentry, Slack, Stripe, Xero or any other company named here or shown in the app. Their names and logos are trademarks of their owners and are used only to say which products Callgeist works with.
+
+The logo files in `brand/` come from CC0 collections (see `brand/LICENSE.md`). CC0 covers the files, not the trademarks. If you reuse them, follow each owner's brand guidelines: don't change the logos and don't suggest a partnership.
