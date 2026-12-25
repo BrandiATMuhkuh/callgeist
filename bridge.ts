@@ -7,6 +7,9 @@ import { hostTheme, hostStyles } from './host-style.ts'
 import { wire } from './landing.ts'
 import { passkeysWork, addPasskey, deletePasskey } from './passkeys.ts'
 import { publicServers } from './public-servers.ts'
+import { phoneMenu } from './menu.ts'
+
+phoneMenu()
 
 // What /account/info, /app and list_apps answer.
 type Time = string | number

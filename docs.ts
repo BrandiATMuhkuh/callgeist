@@ -1,5 +1,8 @@
 // The docs page renders docs.md (as HTML from /docs/content) and builds the contents list.
 // Both are in docs.html.
+import { phoneMenu } from './menu.ts'
+
+phoneMenu()
 const doc = document.getElementById('doc')!
 const toc = document.getElementById('toc')!
 const slug = (text: string) =>

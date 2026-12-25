@@ -2,6 +2,9 @@
 // plus the last requests this page sent. Same in-process MCP client as the app.
 import type { CallToolResult, ReadResourceResult, Resource, Tool } from '@modelcontextprotocol/client'
 import type { McpUiToolMeta } from '@modelcontextprotocol/ext-apps'
+import { phoneMenu } from './menu.ts'
+
+phoneMenu()
 
 // The JSON the page's own endpoints answer with (see index.ts).
 interface Trace {
