@@ -752,6 +752,32 @@ function showSettings() {
     }
   }
 
+  $('#openMerge').onclick = () => {
+    $('#mergeError').textContent = ''
+    $<HTMLInputElement>('#mergeKey').value = ''
+    $<HTMLDialogElement>('#mergeDialog').showModal()
+  }
+  $('#mergeForm').onsubmit = async (event) => {
+    event.preventDefault()
+    try {
+      const moved = await post<{ servers: number; apps: number; passkeys: number; renamed: string[] }>(
+        '/account/merge',
+        { key: $<HTMLInputElement>('#mergeKey').value.trim() },
+      )
+      $<HTMLDialogElement>('#mergeDialog').close()
+      await refreshAccount()
+      showSettings()
+      const count = (n: number, word: string) => n + ' ' + word + (n === 1 ? '' : 's')
+      toast(
+        'Merged: ' +
+          [count(moved.servers, 'server'), count(moved.apps, 'app'), count(moved.passkeys, 'passkey')].join(', ') +
+          (moved.renamed.length ? '. Renamed ' + moved.renamed.join(', ') : ''),
+      )
+    } catch (e) {
+      $('#mergeError').textContent = errorText(e)
+    }
+  }
+
   $('#openDelete').onclick = () => {
     $('#deleteError').textContent = ''
     $<HTMLInputElement>('#deleteAccount').value = ''

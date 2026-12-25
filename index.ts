@@ -21,6 +21,7 @@ import {
   migrateKeys,
   newAccountId,
   parseKey,
+  verifyKey,
 } from './keys.ts'
 import { mcpHandler } from './mcp.ts'
 import { connect, finishConnect, disconnect, refreshTools, signInRedirect } from './downstream.ts'
@@ -134,7 +135,7 @@ async function signIn(req: Request, accountKey: string, oauthQuery?: string) {
 
 const accountRoute = (
   handler: (
-    body: { id?: unknown; account?: unknown },
+    body: { id?: unknown; account?: unknown; key?: unknown },
     user: { id: string; email: string },
     req: Request,
   ) => Promise<Response>,
@@ -434,6 +435,46 @@ Bun.serve({
           return json({ error: 'This is your last way to log in. Add a passkey or another key first.' }, 400)
         await sql`DELETE FROM cg_account_key WHERE id = ${String(id)} AND user_id = ${user.id}`
         return json({})
+      }),
+    },
+    // Merge another account into this one (proved with one of its keys): its servers, apps and
+    // passkeys move here, then it is deleted. Its keys and its AI access end with it.
+    '/account/merge': {
+      POST: accountRoute(async ({ key }, user) => {
+        const ctx = await auth.$context
+        const found = await verifyKey(key, (hash, password) => ctx.password.verify({ hash, password }))
+        if (!found) return json({ error: 'That key does not open a Callgeist account.' }, 400)
+        const other = found.userId
+        if (other === user.id) return json({ error: 'That is a key of this account. Use a key of the other one.' }, 400)
+        const renamed: string[] = []
+        const moved = await sql.begin(async (tx) => {
+          const taken = new Set(
+            (await tx<{ prefix: string }[]>`SELECT prefix FROM cg_connection WHERE user_id = ${user.id}`).map(
+              (r) => r.prefix,
+            ),
+          )
+          const servers = await tx<{ prefix: string }[]>`SELECT prefix FROM cg_connection WHERE user_id = ${other}`
+          for (const { prefix } of servers) {
+            let name = prefix
+            for (let n = 2; taken.has(name); n++) name = `${prefix}-${n}`
+            if (name !== prefix) renamed.push(`${prefix} → ${name}`)
+            taken.add(name)
+            await tx`UPDATE cg_connection SET user_id = ${user.id}, prefix = ${name} WHERE user_id = ${other} AND prefix = ${prefix}`
+          }
+          const [{ apps }] = await tx<{ apps: number }[]>`SELECT count(*) AS apps FROM cg_app WHERE user_id = ${other}`
+          await tx`UPDATE cg_app SET user_id = ${user.id} WHERE user_id = ${other}`
+          const [{ passkeys }] = await tx<
+            { passkeys: number }[]
+          >`SELECT count(*) AS passkeys FROM passkey WHERE userId = ${other}`
+          await tx`UPDATE passkey SET userId = ${user.id} WHERE userId = ${other}`
+          for (const table of ['cg_pending_login', 'cg_account_key'])
+            await tx.unsafe(`DELETE FROM ${table} WHERE user_id = ?`, [other])
+          for (const table of ['oauthConsent', 'oauthRefreshToken', 'oauthAccessToken', 'session', 'account'])
+            await tx.unsafe(`DELETE FROM "${table}" WHERE userId = ?`, [other])
+          await tx`DELETE FROM "user" WHERE id = ${other}`
+          return { servers: servers.length, apps: Number(apps), passkeys: Number(passkeys) }
+        })
+        return json({ ...moved, renamed })
       }),
     },
     '/account/delete': {

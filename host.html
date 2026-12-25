@@ -2402,6 +2402,13 @@
           </div>
           <div id="passkeyRows"></div>
           <div class="row">
+            <div class="main">
+              <b>Merge accounts</b
+              ><span>Made a second account by mistake? Move its servers and apps into this one.</span>
+            </div>
+            <button class="btn sm outline" id="openMerge">Merge an account</button>
+          </div>
+          <div class="row">
             <div class="main"><b>Session</b><span>Log out of Callgeist in this browser.</span></div>
             <button class="btn sm outline" id="signOut">Log out</button>
           </div>
@@ -2435,6 +2442,24 @@
         <code id="newKey"></code><button class="btn sm" id="copyNewKey">Copy</button>
       </div>
       <div class="actions"><button class="btn" data-close>Done</button></div>
+    </dialog>
+
+    <dialog id="mergeDialog">
+      <form id="mergeForm">
+        <h2>Merge another account into this one</h2>
+        <p class="muted">
+          Its servers, apps and passkeys move here. Then the other account is deleted: its account keys stop working,
+          and AI assistants connected to it ask for access again.
+        </p>
+        <div class="field" style="margin-top: 16px">
+          <label for="mergeKey">An account key of the other account</label
+          ><input id="mergeKey" type="password" autocomplete="off" required placeholder="cg_…" />
+        </div>
+        <p class="error" id="mergeError"></p>
+        <div class="actions">
+          <button type="button" class="btn outline" data-close>Cancel</button><button class="btn">Merge</button>
+        </div>
+      </form>
     </dialog>
 
     <dialog id="deleteDialog">

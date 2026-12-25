@@ -86,7 +86,7 @@ Choose **OAuth** and leave the advanced OAuth settings as ChatGPT discovered the
 
 ### The login asks me to create an account
 
-AI login windows often open without your saved browser data, so Callgeist does not recognise you. Choose **Yes, log in**, then use your passkey or your account key. If you created an account by mistake, nothing is lost: choose **Log in to it instead** on the key screen. The unused account stays empty.
+AI login windows often open without your saved browser data, so Callgeist does not recognise you. Choose **Yes, log in**, then use your passkey or your account key. If you created an account by mistake, nothing is lost: choose **Log in to it instead** on the key screen. If you already used both accounts, open **Settings → Merge accounts** in the one you keep and enter a key of the other: its servers, apps and passkeys move over.
 
 ### Account key or passkey?
 
