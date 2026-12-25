@@ -195,6 +195,18 @@ const callToolTool: Tool = {
   },
 }
 
+// App-only: an app page shown by open_tool_app reads its server's resources through this,
+// since hosts like ChatGPT let the view read only its own resource.
+const readToolResourceTool: Tool = {
+  name: 'read_tool_resource',
+  description: "Read a connected server's resource for an app shown by open_tool_app.",
+  inputSchema: {
+    type: 'object',
+    properties: { prefix: { type: 'string' }, uri: { type: 'string' } },
+    required: ['prefix', 'uri'],
+  },
+  _meta: { ui: { visibility: ['app'] } },
+}
 const openToolAppTool: Tool = {
   name: 'open_tool_app',
   description:
@@ -445,9 +457,24 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
     if (!tool || !resourceUri) return failure(name + ' has no app. Use call_tool.')
     const result = await invoke(name, args?.arguments as Record<string, unknown> | undefined)
     const prefix = name.slice(0, name.indexOf('__'))
+    // The page comes along: hosts like ChatGPT let a view read only its own resource.
+    const page = (await readServerPage(prefix, resourceUri).catch(() => undefined))?.contents[0]
+    const html = page && 'text' in page ? page.text : undefined
     return {
       ...result,
-      _meta: { ...result._meta, 'callgeist.com/app': { tool: name, prefix, uri: wrap(prefix, resourceUri) } },
+      _meta: { ...result._meta, 'callgeist.com/app': { tool: name, prefix, uri: wrap(prefix, resourceUri), html } },
+    }
+  }
+
+  // A connected server's resource, for the tool-app view (read_tool_resource, open_tool_app).
+  async function readServerPage(prefix: string, uri: string) {
+    const live = await openClients(userId, [prefix])
+    try {
+      const client = live.clients.get(prefix)
+      if (!client) throw Error(prefix + ' is not connected')
+      return await client.readResource({ uri })
+    } finally {
+      await live.close()
     }
   }
 
@@ -509,6 +536,7 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
       searchTool,
       callToolTool,
       openToolAppTool,
+      readToolResourceTool,
       ...setupTools,
       ...appTools,
       ...(explorer ? proxiedTools(connections) : []),
@@ -518,6 +546,13 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
     const { name, arguments: args } = params
     if (name === searchTool.name) return search(args)
     if (name === openToolAppTool.name) return openToolApp(args)
+    if (name === readToolResourceTool.name) {
+      const { prefix, uri } = (args ?? {}) as { prefix?: string; uri?: string }
+      if (!prefix || !uri) return failure('read_tool_resource needs prefix and uri')
+      return readServerPage(prefix, uri)
+        .then((read) => ({ content: [], structuredContent: { contents: read.contents } }))
+        .catch((e: unknown) => failure(errorText(e)))
+    }
     if (name === callToolTool.name) {
       if (typeof args?.name !== 'string') return failure('call_tool needs a tool name')
       if (appSchemas[args.name])

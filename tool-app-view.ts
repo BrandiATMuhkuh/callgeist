@@ -6,13 +6,14 @@
 // real host. The page sees the same protocol as when the AI talks to its server directly.
 import { App, type McpUiHostContext } from '@modelcontextprotocol/ext-apps'
 import { AppBridge, PostMessageTransport } from '@modelcontextprotocol/ext-apps/app-bridge'
-import type { CallToolResult } from '@modelcontextprotocol/client'
+import type { CallToolResult, ReadResourceResult } from '@modelcontextprotocol/client'
 
 // What open_tool_app adds to its result (see mcp.ts).
 interface AppInfo {
   tool: string
   prefix: string
   uri: string
+  html?: string // the page itself: ChatGPT lets this view read only its own resource
 }
 
 const app = new App({ name: 'callgeist-tool-app', version: '1.0.0' }, {}, { autoResize: true })
@@ -25,8 +26,6 @@ const fail = (message: string) => {
   status.textContent = message
   status.className = 'failed'
 }
-const unwrap = (prefix: string, uri: string) => uri.replace('callgeist://resources/' + prefix + '/', '')
-const wrap = (prefix: string, uri: string) => 'callgeist://resources/' + prefix + '/' + uri
 
 app.ontoolinput = ({ arguments: args }) => {
   // open_tool_app's own arguments: { name, arguments }; the page gets the inner arguments.
@@ -46,10 +45,15 @@ app.ontoolresult = async (result) => {
 const textOf = (result: CallToolResult) =>
   result.content.map((c) => (c.type === 'text' ? c.text : '')).join('\n') || 'The tool failed.'
 
+// The page of open_tool_app's result, when it didn't come along: a plain resource read.
+async function readResource(uri: string) {
+  const page = (await app.readServerResource({ uri })).contents[0]
+  return page && 'text' in page ? page.text : undefined
+}
+
 async function show(info: AppInfo, result: CallToolResult) {
-  const read = await app.readServerResource({ uri: info.uri })
-  const page = read.contents[0]
-  if (!page || !('text' in page)) throw Error('The app page is empty.')
+  const html = info.html ?? (await readResource(info.uri))
+  if (!html) throw Error('The app page is empty.')
   await bridge?.close()
   const frame = document.createElement('iframe')
   // No same-origin: the page can't reach this view, only talk to it by messages.
@@ -71,9 +75,14 @@ async function show(info: AppInfo, result: CallToolResult) {
       name: 'call_tool',
       arguments: { name: info.prefix + '__' + params.name, arguments: params.arguments ?? {} },
     })
+  // Through the app-only read_tool_resource tool: works in hosts that limit resource reads.
   bridge.onreadresource = async (params) => {
-    const got = await app.readServerResource({ uri: wrap(info.prefix, params.uri) })
-    return { ...got, contents: got.contents.map((c) => ({ ...c, uri: unwrap(info.prefix, c.uri) })) }
+    const got = await app.callServerTool({
+      name: 'read_tool_resource',
+      arguments: { prefix: info.prefix, uri: params.uri },
+    })
+    if (got.isError) throw Error(textOf(got))
+    return got.structuredContent as ReadResourceResult
   }
   bridge.onopenlink = (params) => app.openLink(params)
   bridge.onmessage = (params) => app.sendMessage(params)
@@ -88,7 +97,7 @@ async function show(info: AppInfo, result: CallToolResult) {
   }
   app.onhostcontextchanged = (params) => bridge?.sendHostContextChange(params)
   await bridge.connect(new PostMessageTransport(frame.contentWindow!, frame.contentWindow!))
-  frame.srcdoc = page.text
+  frame.srcdoc = html
 }
 
 // Bundled as an iife (see bundle() in mcp.ts), so no top-level await.
