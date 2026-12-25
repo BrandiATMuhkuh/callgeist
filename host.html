@@ -1504,6 +1504,19 @@
         color: var(--muted);
         font-size: 13px;
       }
+      /* Narrow phones: the button goes under the text instead of squeezing it. */
+      @media (max-width: 420px) {
+        .steps li {
+          flex-wrap: wrap;
+          row-gap: 10px;
+        }
+        .steps .what {
+          flex-basis: calc(100% - 36px);
+        }
+        .steps li > .btn {
+          margin-left: 36px;
+        }
+      }
 
       .grid {
         display: grid;
