@@ -1,53 +1,31 @@
-// The tool-app view: shows the MCP App of a connected server inside Claude, ChatGPT and
-// other MCP Apps hosts. The AI calls open_tool_app; its result names the server's ui:// page
-// (read through Callgeist as callgeist://resources/<prefix>/ui://…). This view loads that page
-// into a nested frame and is its host: the page's tool calls and resource reads go back
-// through Callgeist (call_tool) with the server's prefix added, links and messages go to the
-// real host. The page sees the same protocol as when the AI talks to its server directly.
-import { App, type McpUiHostContext } from '@modelcontextprotocol/ext-apps'
+// Hosting a connected server's MCP App inside Callgeist's app viewer (open_app with a
+// server app's name). The viewer loads the server's ui:// page into a nested frame and is its
+// host: the page's tool calls and resource reads go back through Callgeist (call_tool,
+// read_tool_resource) with the server's prefix added; links and messages go to the real host.
+// The page sees the same protocol as when the AI talks to its server directly.
+import type { App, McpUiHostContext } from '@modelcontextprotocol/ext-apps'
 import { AppBridge, PostMessageTransport } from '@modelcontextprotocol/ext-apps/app-bridge'
 import type { CallToolResult, ReadResourceResult } from '@modelcontextprotocol/client'
 
-// What open_tool_app adds to its result (see mcp.ts).
-interface AppInfo {
+// What open_app adds to a server app's result (see mcp.ts).
+export interface ServerAppInfo {
   tool: string
+  title?: string
   prefix: string
   uri: string
-  html?: string // the page itself: ChatGPT lets this view read only its own resource
+  html?: string // the page itself: ChatGPT lets a view read only its own resource
 }
 
-const app = new App({ name: 'callgeist-tool-app', version: '1.0.0' }, {}, { autoResize: true })
-const status = document.getElementById('status')!
-let input: Record<string, unknown> = {}
 let bridge: AppBridge | undefined
+// Pass host theme changes on to the hosted page.
+export const hostContextChanged = (params: McpUiHostContext) => bridge?.sendHostContextChange(params)
 
-const fail = (message: string) => {
-  status.hidden = false
-  status.textContent = message
-  status.className = 'failed'
-}
-
-app.ontoolinput = ({ arguments: args }) => {
-  // open_tool_app's own arguments: { name, arguments }; the page gets the inner arguments.
-  input = (args?.arguments as Record<string, unknown> | undefined) ?? {}
-}
-
-app.ontoolresult = async (result) => {
-  const info = result._meta?.['callgeist.com/app'] as AppInfo | undefined
-  if (!info) return fail(result.isError ? textOf(result) : 'This tool has no app.')
-  try {
-    await show(info, result)
-  } catch (e) {
-    fail('Could not open the app: ' + (e instanceof Error ? e.message : String(e)))
-  }
-}
-
-const textOf = (result: CallToolResult) =>
+export const textOf = (result: CallToolResult) =>
   result.content.map((c) => (c.type === 'text' ? c.text : '')).join('\n') || 'The tool failed.'
 
-// The page, when it didn't come with open_tool_app's result: first through the app-only
+// The page, when it didn't come with open_app's result: first through the app-only
 // read_tool_resource tool (works where hosts limit resource reads), then a plain read.
-async function readPage(info: AppInfo) {
+async function readPage(app: App, info: ServerAppInfo) {
   const uri = info.uri.replace('callgeist://resources/' + info.prefix + '/', '')
   const got = await app
     .callServerTool({ name: 'read_tool_resource', arguments: { prefix: info.prefix, uri } })
@@ -58,16 +36,22 @@ async function readPage(info: AppInfo) {
   return page && 'text' in page ? page.text : undefined
 }
 
-async function show(info: AppInfo, result: CallToolResult) {
-  const html = info.html ?? (await readPage(info))
+export async function hostServerApp(
+  app: App,
+  info: ServerAppInfo,
+  result: CallToolResult,
+  input: Record<string, unknown>,
+  mount: HTMLElement,
+) {
+  const html = info.html ?? (await readPage(app, info))
   if (!html) throw Error('The app page is empty.')
   await bridge?.close()
+  mount.replaceChildren()
   const frame = document.createElement('iframe')
   // No same-origin: the page can't reach this view, only talk to it by messages.
   frame.sandbox = 'allow-scripts allow-forms'
   frame.title = info.tool
-  status.hidden = true
-  document.body.append(frame)
+  mount.append(frame)
 
   const context: McpUiHostContext = app.getHostContext() ?? {}
   bridge = new AppBridge(
@@ -96,16 +80,13 @@ async function show(info: AppInfo, result: CallToolResult) {
   bridge.onsizechange = ({ height }) => {
     if (height) frame.style.height = height + 'px'
   }
+  const current = bridge
   bridge.oninitialized = async () => {
-    await bridge!.sendToolInput({ arguments: input })
+    await current.sendToolInput({ arguments: input })
     // The page gets its server's own result, without Callgeist's note.
     const { 'callgeist.com/app': _, ...meta } = result._meta ?? {}
-    await bridge!.sendToolResult({ ...result, _meta: meta })
+    await current.sendToolResult({ ...result, _meta: meta })
   }
-  app.onhostcontextchanged = (params) => bridge?.sendHostContextChange(params)
   await bridge.connect(new PostMessageTransport(frame.contentWindow!, frame.contentWindow!))
   frame.srcdoc = html
 }
-
-// Bundled as an iife (see bundle() in mcp.ts), so no top-level await.
-app.connect().catch((e: unknown) => fail('Could not reach the host: ' + (e instanceof Error ? e.message : String(e))))

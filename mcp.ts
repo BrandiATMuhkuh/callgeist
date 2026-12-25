@@ -106,7 +106,13 @@ interface AppInput extends Partial<AppDefinition> {
 const appSchemas: Record<string, z.ZodType<AppInput>> = {
   create_app: definition,
   list_apps: z.strictObject({}),
-  open_app: z.strictObject({ id: appId }),
+  open_app: z
+    .strictObject({
+      id: appId.optional(),
+      name: z.string().min(3).optional(),
+      arguments: z.record(z.string(), z.json()).optional(),
+    })
+    .refine((v) => Boolean(v.id) !== Boolean(v.name), 'Pass id (a saved app) or name (a server app).'),
   get_app: z.strictObject({ id: appId }),
   update_app: z.strictObject({
     id: appId,
@@ -127,8 +133,11 @@ const appSchemas: Record<string, z.ZodType<AppInput>> = {
 const appDescriptions: Record<string, string> = {
   create_app:
     'Save and display an MCP App that can use any tool in Callgeist: panels (one saved tool call each) or a custom HTML app.',
-  list_apps: 'List saved apps and IDs.',
-  open_app: 'Display a saved app.',
+  list_apps:
+    'List apps: saved apps (id) and the apps of connected servers (name, e.g. vercel__get-budget-data). Open either with open_app.',
+  open_app:
+    "Display an app to the user: a saved app by id, or a connected server's app by name (e.g. vercel__get-budget-data, " +
+    "from list_apps or search_tools) with that tool's arguments.",
   get_app: "Read an app's full definition, including its HTML, so it can be edited.",
   update_app: 'Edit an app and display it. Pass only the fields to change; each replaces the saved value.',
   delete_app: 'Delete an app.',
@@ -163,10 +172,8 @@ const appRows = {
 }
 const summary = ({ html, ...app }: App) => ({ ...app, ...(html && { html: true }) })
 
-// MCP Apps of connected servers: open_tool_app runs such a tool and shows Callgeist's tool-app
-// view, which loads the server's ui:// page into a nested frame and hosts it (tool-app-view.ts).
-const toolAppUri = 'ui://callgeist/tool-app.html'
-const toolApp = () => bundle('./tool-app.html', './tool-app-view.ts')
+// MCP Apps of connected servers: open_app with the tool's name runs it and shows Callgeist's
+// viewer, which loads the server's ui:// page into a nested frame and hosts it (server-app.ts).
 // What a proxied tool says about its MCP App (_meta.ui, MCP Apps 2026).
 const uiOf = (tool: Tool) => tool._meta?.ui as { resourceUri?: string; visibility?: string[] } | undefined
 // Tools only the app may call (visibility without 'model') stay out of the AI's search.
@@ -178,7 +185,8 @@ const searchTool: Tool = {
   description:
     'Search every tool behind Callgeist, including servers connected after this chat started. ' +
     'Returns names, descriptions and input schemas; run a result with call_tool. An empty query lists all names. ' +
-    'Results with app: true have an interactive app: run those with open_tool_app so the user sees it.',
+    "Apps are found too: results with app: true are a server's app (show it with open_app { name, arguments }), " +
+    'and saved apps matching the query come under apps (open_app { id }).',
   inputSchema: {
     type: 'object',
     properties: { query: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 50, default: 10 } },
@@ -195,11 +203,11 @@ const callToolTool: Tool = {
   },
 }
 
-// App-only: an app page shown by open_tool_app reads its server's resources through this,
+// App-only: a server app shown by open_app reads its server's resources through this,
 // since hosts like ChatGPT let the view read only its own resource.
 const readToolResourceTool: Tool = {
   name: 'read_tool_resource',
-  description: "Read a connected server's resource for an app shown by open_tool_app.",
+  description: "Read a connected server's resource for its app shown by open_app.",
   inputSchema: {
     type: 'object',
     properties: { prefix: { type: 'string' }, uri: { type: 'string' } },
@@ -207,15 +215,9 @@ const readToolResourceTool: Tool = {
   },
   _meta: { ui: { visibility: ['app'] } },
 }
-const openToolAppTool: Tool = {
-  name: 'open_tool_app',
-  description:
-    'Run a tool of a connected server that has an app (app: true in search_tools) and show that app to the user. ' +
-    'Same arguments as call_tool; the result is the same too.',
-  inputSchema: callToolTool.inputSchema,
-  _meta: { ui: { resourceUri: toolAppUri } },
-}
 
+// An app's display name: the tool's title, or its name without the server prefix.
+const appTitle = (tool: Tool) => tool.title ?? tool.annotations?.title ?? tool.name.slice(tool.name.indexOf('__') + 2)
 type Connection = Awaited<ReturnType<typeof listConnections>>[number]
 function proxiedTools(connections: Connection[]): Tool[] {
   return connections.flatMap((c) => c.tools.map((tool: Tool) => ({ ...tool, name: c.prefix + '__' + tool.name })))
@@ -433,7 +435,9 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
     instructions,
   })
 
-  function search(args?: Record<string, unknown>) {
+  // Tools of connected servers that come with an app (MCP Apps), shown with open_app.
+  const serverApps = () => proxiedTools(connections).filter((t) => forModel(t) && uiOf(t)?.resourceUri)
+  async function search(args?: Record<string, unknown>) {
     const all = proxiedTools(connections).filter(forModel)
     const words = String(args?.query ?? '')
       .toLowerCase()
@@ -450,13 +454,18 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
       .filter((h) => h.score)
       .sort((a, b) => b.score - a.score)
       .slice(0, limit)
+    // Saved apps whose title matches, so "show my sales app" finds them as well.
+    const apps = (await appRows.list(userId))
+      .map((r) => ({ id: r.id, title: (JSON.parse(r.definition) as AppDefinition).title }))
+      .filter((a) => words.some((w) => a.title.toLowerCase().includes(w)))
     return text({
       tools: hits.map(({ tool }) => ({
         name: tool.name,
         description: tool.description,
         inputSchema: tool.inputSchema,
-        ...(uiOf(tool)?.resourceUri && { app: true }),
+        ...(uiOf(tool)?.resourceUri && { app: true, title: appTitle(tool) }),
       })),
+      ...(apps.length && { apps }),
     })
   }
 
@@ -472,12 +481,12 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
     }
   }
 
-  // Run a connected server's app tool; the result names the app page for the tool-app view.
+  // Run a connected server's app tool (open_app with a name); the result brings the app page for the viewer.
   async function openToolApp(args?: Record<string, unknown>) {
     const name = String(args?.name ?? '')
     const tool = proxiedTools(connections).find((t) => t.name === name)
     const resourceUri = tool && uiOf(tool)?.resourceUri
-    if (!tool || !resourceUri) return failure(name + ' has no app. Use call_tool.')
+    if (!tool || !resourceUri) return failure(name + ' is not an app. Use call_tool, or list_apps for apps.')
     const result = await invoke(name, args?.arguments as Record<string, unknown> | undefined)
     const prefix = name.slice(0, name.indexOf('__'))
     // The page comes along: hosts like ChatGPT let a view read only its own resource.
@@ -488,14 +497,17 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
       })
     )?.contents[0]
     const html = page && 'text' in page ? page.text : undefined
-    console.log(`[app] open_tool_app ${name}: page ${html ? html.length + ' chars' : 'missing'}`)
+    console.log(`[app] open_app ${name}: page ${html ? html.length + ' chars' : 'missing'}`)
     return {
       ...result,
-      _meta: { ...result._meta, 'callgeist.com/app': { tool: name, prefix, uri: wrap(prefix, resourceUri), html } },
+      _meta: {
+        ...result._meta,
+        'callgeist.com/app': { tool: name, title: appTitle(tool), prefix, uri: wrap(prefix, resourceUri), html },
+      },
     }
   }
 
-  // A connected server's resource, for the tool-app view (read_tool_resource, open_tool_app).
+  // A connected server's resource, for a server app in the viewer (read_tool_resource, open_app).
   async function readServerPage(prefix: string, uri: string) {
     const live = await openClients(userId, [prefix])
     try {
@@ -530,8 +542,10 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
               tools: app.tools ?? [...new Set((app.panels ?? []).map((p) => p.tool))],
             }
           })
-          .sort((a, b) => a.title.localeCompare(b.title)),
+          .sort((a, b) => a.title.localeCompare(b.title))
+          .concat(serverApps().map((t) => ({ id: t.name, name: t.name, title: appTitle(t), tools: [t.name] }))),
       )
+    if (name === 'open_app' && input.name) return openToolApp({ name: input.name, arguments: input.arguments })
     const app = input.id && (await load(input.id))
     if (!app) return failure('Unknown app')
     const { id, ...current } = app
@@ -564,7 +578,6 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
     tools: [
       searchTool,
       callToolTool,
-      openToolAppTool,
       readToolResourceTool,
       ...setupTools,
       ...appTools,
@@ -574,7 +587,6 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
   server.setRequestHandler('tools/call', async ({ params }, ctx) => {
     const { name, arguments: args } = params
     if (name === searchTool.name) return search(args)
-    if (name === openToolAppTool.name) return openToolApp(args)
     if (name === readToolResourceTool.name) {
       const { prefix, uri } = (args ?? {}) as { prefix?: string; uri?: string }
       if (!prefix || !uri) return failure('read_tool_resource needs prefix and uri')
@@ -613,8 +625,7 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
       const handler = rest.pop() as Handler
       forward.setRequestHandler(method, ...rest, async (request: Scoped, ...more: unknown[]) => {
         const uri = request?.params?.uri ?? request?.uri
-        if (uri === viewerUri || uri === serversUri || uri === toolAppUri || uri === skill.uri)
-          return handler(request, ...more)
+        if (uri === viewerUri || uri === serversUri || uri === skill.uri) return handler(request, ...more)
         const only = prefixOf(uri)
         const live = await openClients(userId, only ? [only] : undefined)
         for (const [prefix, client] of live.clients) sources.set(prefix, client)
@@ -629,32 +640,10 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
       })
     },
   }
+  // The viewer also hosts servers' app pages in a nested frame, which inherits the viewer's
+  // content security policy, so it allows what those pages declare (_meta.ui.csp) together.
   const viewerEntry = {
     resource: { uri: viewerUri, name: 'Callgeist app viewer', mimeType: viewerMime },
-    async read() {
-      return { contents: [{ uri: viewerUri, mimeType: viewerMime, text: await viewer() }] }
-    },
-  }
-  const serversEntry = {
-    resource: { uri: serversUri, name: 'Callgeist servers', mimeType: viewerMime },
-    // Server icons come from Callgeist itself (/server-icon/<host>), nothing else loads.
-    async read() {
-      return {
-        contents: [
-          {
-            uri: serversUri,
-            mimeType: viewerMime,
-            text: await servers(),
-            _meta: { ui: { csp: { resourceDomains: [baseURL] }, prefersBorder: true } },
-          },
-        ],
-      }
-    },
-  }
-  // The tool-app view hosts other servers' app pages in a nested frame, which inherits this page's
-  // content security policy, so it allows what those pages declare (_meta.ui.csp) together.
-  const toolAppEntry = {
-    resource: { uri: toolAppUri, name: 'Callgeist tool app', mimeType: viewerMime },
     async read() {
       const pages = connections.flatMap((c) =>
         c.tools.flatMap((t: Tool) => (uiOf(t)?.resourceUri ? [[c.prefix, uiOf(t)!.resourceUri!] as const] : [])),
@@ -683,9 +672,9 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
       return {
         contents: [
           {
-            uri: toolAppUri,
+            uri: viewerUri,
             mimeType: viewerMime,
-            text: await toolApp(),
+            text: await viewer(),
             _meta: {
               ui: { csp: Object.fromEntries(Object.entries(csp).map(([k, v]) => [k, [...v]])), prefersBorder: true },
             },
@@ -694,7 +683,23 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
       }
     },
   }
-  registerResources(scoped, sources, () => true, [viewerEntry, serversEntry, toolAppEntry], { skill, file: skillFile })
+  const serversEntry = {
+    resource: { uri: serversUri, name: 'Callgeist servers', mimeType: viewerMime },
+    // Server icons come from Callgeist itself (/server-icon/<host>), nothing else loads.
+    async read() {
+      return {
+        contents: [
+          {
+            uri: serversUri,
+            mimeType: viewerMime,
+            text: await servers(),
+            _meta: { ui: { csp: { resourceDomains: [baseURL] }, prefersBorder: true } },
+          },
+        ],
+      }
+    },
+  }
+  registerResources(scoped, sources, () => true, [viewerEntry, serversEntry], { skill, file: skillFile })
   return server
 }
 

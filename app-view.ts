@@ -1,5 +1,6 @@
 import { App, applyDocumentTheme, applyHostStyleVariables, type McpUiHostContext } from '@modelcontextprotocol/ext-apps'
 import type { CallToolResult, TextContent } from '@modelcontextprotocol/client'
+import { hostServerApp, hostContextChanged, textOf, type ServerAppInfo } from './server-app.ts'
 
 // What open_app hands the view: a panel app, or a custom one (html: true).
 interface Panel {
@@ -79,8 +80,34 @@ async function renderCustom(id: string) {
   }
 }
 
+// A connected server's app (open_app with a name): the viewer becomes that app's host.
+let input: Record<string, unknown> = {}
+app.ontoolinput = ({ arguments: args }) => {
+  input = (args?.arguments as Record<string, unknown> | undefined) ?? {}
+}
+async function showServerApp(info: ServerAppInfo, result: CallToolResult) {
+  try {
+    document.body.classList.add('server-app')
+    await hostServerApp(app, info, result, input, document.body)
+  } catch (e) {
+    document.body.classList.remove('server-app')
+    document.body.replaceChildren()
+    const failed = document.createElement('p')
+    failed.className = 'failed'
+    failed.textContent = 'Could not open the app: ' + (e instanceof Error ? e.message : String(e))
+    document.body.append(failed)
+  }
+}
+
 let rendered: string | undefined
 app.ontoolresult = async (initial) => {
+  const server = initial._meta?.['callgeist.com/app'] as ServerAppInfo | undefined
+  if (server) return showServerApp(server, initial)
+  if (initial.isError) {
+    section.textContent = textOf(initial)
+    section.className = 'failed'
+    return
+  }
   // open_app answers with one text block of JSON
   const { id, title, panels = [], html }: AppView = JSON.parse((initial.content[0] as TextContent).text)
   if (html) {
@@ -143,5 +170,8 @@ function useHostStyle(context: McpUiHostContext | undefined) {
   if (context?.theme) applyDocumentTheme(context.theme)
   if (context?.styles?.variables) applyHostStyleVariables(context.styles.variables)
 }
-app.onhostcontextchanged = useHostStyle
+app.onhostcontextchanged = (context) => {
+  useHostStyle(context)
+  hostContextChanged(context)
+}
 app.connect().then(() => useHostStyle(app.getHostContext()))

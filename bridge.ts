@@ -208,12 +208,13 @@ async function showApps() {
   $('#appsError').textContent = ''
   try {
     const apps: AppSummary[] = JSON.parse(((await tool('list_apps')).content[0] as TextContent).text)
+    await loadDiscovery().catch(() => undefined) // for server apps' logos
     grid.replaceChildren()
     $('#noApps').hidden = apps.length > 0
     for (const app of apps) {
       const card = el(grid, 'a', '', 'card app-card')
       card.href = '/apps/' + encodeURIComponent(app.id)
-      el(card, 'div', app.title.trim().charAt(0).toUpperCase(), 'icon')
+      appIcon(card, app, 'icon')
       el(card, 'h3', app.title)
       sourcesLine(el(card, 'p', '', 'uses app-sources'), app)
     }
@@ -223,15 +224,40 @@ async function showApps() {
 }
 
 let activeBridge: AppBridge | undefined
+// The viewer's content security policy, as MCP Apps hosts apply it: from the resource's
+// _meta.ui.csp (the domains connected servers' app pages declare), nothing else.
+interface AppCsp {
+  connectDomains?: string[]
+  resourceDomains?: string[]
+  frameDomains?: string[]
+}
+function withCsp(html: string, csp: AppCsp = {}) {
+  const list = (domains?: string[]) => (domains ?? []).map((d) => ' ' + d).join('')
+  const res = list(csp.resourceDomains)
+  const policy =
+    `default-src 'none'; script-src 'unsafe-inline'${res}; style-src 'unsafe-inline'${res}; ` +
+    `img-src data: blob:${res}; font-src data:${res}; media-src data: blob:${res}; ` +
+    `connect-src${list(csp.connectDomains) || " 'none'"}; frame-src${list(csp.frameDomains) || " 'none'"}`
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${policy.replaceAll('"', '&quot;')}">`
+  const charset = /<meta charset="?utf-8"?\s*\/?>/i
+  return charset.test(html) ? html.replace(charset, (m) => m + meta) : meta + html
+}
+
 async function showApp(id: string) {
   const view = $('#appView')
   $('#appError').textContent = ''
   $('#appTitle').textContent = ''
   view.replaceChildren()
+  // A connected server's app is named prefix__tool; a saved app has a UUID.
+  const server = id.includes('__') ? id.slice(0, id.indexOf('__')) : undefined
   try {
     const d = await loadDiscovery()
-    const initial = await tool('open_app', { id })
-    const definition: { id: string; title: string } = JSON.parse((initial.content[0] as TextContent).text)
+    const initial = await tool('open_app', server ? { name: id } : { id })
+    if (initial.isError) throw Error((initial.content[0] as TextContent | undefined)?.text ?? 'The app failed.')
+    const info = initial._meta?.['callgeist.com/app'] as { title?: string } | undefined
+    const definition: { id: string; title: string } = server
+      ? { id, title: info?.title ?? id }
+      : JSON.parse((initial.content[0] as TextContent).text)
     $('#appTitle').textContent = definition.title
     document.title = definition.title + ' · Callgeist'
     // open_app always names its UI resource; a missing one throws here as before.
@@ -239,7 +265,7 @@ async function showApp(id: string) {
       .resourceUri
     const response = await fetch('/read', { method: 'POST', body: JSON.stringify({ uri }) })
     if (!response.ok) throw Error(await response.text())
-    const [resource]: { text: string }[] = await response.json()
+    const [resource]: { text: string; _meta?: { ui?: { csp?: AppCsp } } }[] = await response.json()
     await activeBridge?.close()
     const frame = document.createElement('iframe')
     frame.sandbox = 'allow-scripts'
@@ -253,6 +279,13 @@ async function showApp(id: string) {
     )
     activeBridge = bridge
     bridge.oncalltool = (params) => {
+      // A server app calls its own server's tools and resources, nothing else.
+      if (server) {
+        const target = String(params.arguments?.name ?? '')
+        if (params.name === 'call_tool' && target.startsWith(server + '__')) return call(params)
+        if (params.name === 'read_tool_resource' && params.arguments?.prefix === server) return call(params)
+        throw Error('Invalid app call: ' + params.name)
+      }
       // Apps may call any proxied tool, through standard MCP Apps tools/call.
       if (params.name.includes('__') || params.name === 'search_tools') {
         return call({
@@ -271,11 +304,11 @@ async function showApp(id: string) {
       if (height) frame.style.height = height + 12 + 'px'
     }
     bridge.oninitialized = async () => {
-      await bridge.sendToolInput({ arguments: { id: definition.id } })
+      await bridge.sendToolInput({ arguments: server ? { name: id, arguments: {} } : { id: definition.id } })
       await bridge.sendToolResult(initial)
     }
     await bridge.connect(new PostMessageTransport(frame.contentWindow!, frame.contentWindow!))
-    frame.srcdoc = resource.text
+    frame.srcdoc = withCsp(resource.text, resource._meta?.ui?.csp)
   } catch (e) {
     $('#appError').textContent = errorText(e)
   }
@@ -417,6 +450,14 @@ async function showConnections() {
 }
 
 // "Uses" line of an app: each server it calls, with that server's logo.
+// A saved app's first letter; a connected server's app shows that server's logo.
+function appIcon(parent: HTMLElement, app: AppSummary, className: string) {
+  const prefix = app.id.includes('__') ? app.id.slice(0, app.id.indexOf('__')) : ''
+  const url = prefix && discovery?.providers[prefix]?.url
+  if (url) serverIcon(parent, prefix, url).className = className + ' server-app-ico'
+  else el(parent, 'div', app.title.trim().charAt(0).toUpperCase(), className)
+}
+
 async function sourcesLine(line: HTMLElement, app: AppSummary) {
   const prefixes = [...new Set(app.tools.filter((t) => t.includes('__')).map((t) => t.split('__')[0]))]
   if (!prefixes.length) {
@@ -437,12 +478,13 @@ async function showRecentApps() {
   const box = $('#recentApps')
   try {
     const apps: AppSummary[] = JSON.parse(((await tool('list_apps')).content[0] as TextContent).text)
+    await loadDiscovery().catch(() => undefined) // for server apps' logos
     $('#statApps').textContent = String(apps.length)
     box.replaceChildren()
     for (const app of apps.slice(0, 4)) {
       const row = el(box, 'a', '', 'row')
       row.href = '/apps/' + encodeURIComponent(app.id)
-      el(row, 'span', app.title.trim().charAt(0).toUpperCase(), 'app-ico')
+      appIcon(row, app, 'app-ico')
       const main = el(row, 'div', '', 'main')
       el(main, 'b', app.title)
       sourcesLine(el(main, 'span', '', 'app-sources'), app)
