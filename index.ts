@@ -24,7 +24,15 @@ import {
   verifyKey,
 } from './keys.ts'
 import { mcpHandler } from './mcp.ts'
-import { connect, finishConnect, disconnect, refreshTools, signInRedirect } from './downstream.ts'
+import {
+  connect,
+  editServer,
+  finishConnect,
+  disconnect,
+  refreshTools,
+  serverSettings,
+  signInRedirect,
+} from './downstream.ts'
 import { sql, storage } from './db.ts'
 import { safeFetch } from './safe-fetch.ts'
 import { publicRoutes, markdownFor, wantsMarkdown, markdownLink, installLinks } from './public.ts'
@@ -565,7 +573,7 @@ Bun.serve({
     },
     '/connections/update': {
       POST: signedInPost(async (req, userId) => {
-        const { action, prefix, url, clientId } = await req.json()
+        const { action, prefix, url, clientId, headers, name, signIn } = await req.json()
         if (action === 'connect')
           return json(
             await connect(
@@ -575,8 +583,11 @@ Bun.serve({
                 .toLowerCase(),
               url,
               clientId || undefined,
+              headers ?? undefined,
             ),
           )
+        if (action === 'edit')
+          return json(await editServer(userId, String(prefix), { name, url: url || undefined, headers, signIn }))
         if (action === 'disconnect') {
           await disconnect(userId, prefix)
           return json({})
@@ -586,6 +597,18 @@ Bun.serve({
           return json({})
         }
         return new Response('Unknown action', { status: 400 })
+      }),
+    },
+    // One server's settings for the Edit dialog (header names only, never their values).
+    '/connections/settings': {
+      GET: secure(async (req) => {
+        const user = await currentUser(req)
+        if (!user) return json({ error: 'Sign in first.' }, 401)
+        try {
+          return json(await serverSettings(user.id, new URL(req.url).searchParams.get('prefix') ?? ''))
+        } catch (e) {
+          return json({ error: e instanceof Error ? e.message : String(e) }, 404)
+        }
       }),
     },
     // A sign-in the AI started with add_server: continue only for the same signed-in user.

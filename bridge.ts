@@ -375,6 +375,7 @@ async function showConnections() {
       el(main, 'span', new URL(provider.url).host)
       if (d.failures[prefix]) el(row, 'span', 'Error', 'badge bad')
       else el(row, 'span', toolCount(prefix) + ' tools', 'meta')
+      el(row, 'button', 'Edit', 'btn sm ghost').onclick = () => openEdit(prefix)
       el(row, 'button', 'Disconnect', 'btn sm ghost').onclick = () => disconnect(prefix)
     }
     for (const prefix of failures.filter((p) => !mine.some(([m]) => m === p))) {
@@ -407,6 +408,7 @@ async function showConnections() {
   const status = query.get('status')
   if (status === 'connected') toast(name + ' is connected. You can go back to your AI.')
   if (status === 'disconnected') toast(name + ' is disconnected')
+  if (status === 'saved') toast(name + ' is saved')
   if (status === 'cancelled') toast('Sign-in was cancelled', true)
   if (status === 'failed') toast('Sign-in failed. Please try again.', true)
   if (status === 'expired') toast('That sign-in link expired. Ask your AI to add the server again.', true)
@@ -537,15 +539,31 @@ function closeDialogs() {
 for (const button of document.querySelectorAll<HTMLElement>('[data-open-add]')) button.onclick = openAdd
 $('#copyAsk').onclick = () => copy($('#copyAsk'), $('#moveAsk').textContent!)
 
+// "Name: value" lines, as typed in the Add and Edit dialogs.
+function parseHeaders(text: string) {
+  const headers: Record<string, string> = {}
+  for (const line of text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)) {
+    const colon = line.indexOf(':')
+    if (colon < 1) throw Error('Write headers as Name: value, one per line.')
+    headers[line.slice(0, colon).trim()] = line.slice(colon + 1).trim()
+  }
+  return headers
+}
+
 async function connect(url: string, prefix: string, client?: string) {
   $<HTMLButtonElement>('#connect').disabled = true
   $('#connectError').textContent = ''
   try {
+    const headers = parseHeaders($<HTMLTextAreaElement>('#headers').value)
     const { redirect } = await post<{ redirect?: string }>('/connections/update', {
       action: 'connect',
       url,
       prefix,
       clientId: client,
+      headers: Object.keys(headers).length ? headers : undefined,
     })
     location.assign(redirect || '/connections?' + new URLSearchParams({ status: 'connected', prefix }))
   } catch (e) {
@@ -594,6 +612,65 @@ for (const field of [prefixInput, clientId])
 $('#connectForm').onsubmit = (event) => {
   event.preventDefault()
   connect(endpoint.value.trim(), prefixInput.value, clientId.value.trim() || undefined)
+}
+
+// Edit a server: rename, another link, headers (API keys), or sign in again.
+let editing = ''
+let removedHeaders = new Set<string>()
+async function openEdit(prefix: string) {
+  try {
+    const settings = await (await fetch('/connections/settings?' + new URLSearchParams({ prefix }))).json()
+    if (settings.error) throw Error(settings.error)
+    editing = prefix
+    removedHeaders = new Set()
+    $<HTMLFormElement>('#editForm').reset()
+    $('#editError').textContent = ''
+    $('#editTitle').textContent = titleOf(prefix)
+    const name = $<HTMLInputElement>('#editName')
+    name.value = settings.name
+    const example = () => ($('#editExample').textContent = (name.value || prefix) + '__')
+    name.oninput = example
+    example()
+    $<HTMLInputElement>('#editUrl').value = settings.url
+    const list = $('#editHeaders')
+    list.replaceChildren()
+    for (const header of settings.headers as string[]) {
+      const row = el(list, 'div', '', 'header-row')
+      el(row, 'code', header + ': ••••••')
+      const remove = el(row, 'button', 'Remove', 'btn sm outline')
+      remove.type = 'button'
+      remove.onclick = () => {
+        removedHeaders.add(header)
+        row.remove()
+      }
+    }
+    $<HTMLDialogElement>('#editDialog').showModal()
+  } catch (e) {
+    toast(errorText(e), true)
+  }
+}
+$('#editForm').onsubmit = async (event) => {
+  event.preventDefault()
+  const save = $<HTMLButtonElement>('#editSave')
+  save.disabled = true
+  $('#editError').textContent = ''
+  try {
+    const headers: Record<string, string | null> = parseHeaders($<HTMLTextAreaElement>('#editNewHeaders').value)
+    for (const name of removedHeaders) if (!(name in headers)) headers[name] = null
+    const name = $<HTMLInputElement>('#editName').value.trim()
+    const { redirect } = await post<{ redirect?: string }>('/connections/update', {
+      action: 'edit',
+      prefix: editing,
+      name,
+      url: $<HTMLInputElement>('#editUrl').value.trim(),
+      headers: Object.keys(headers).length ? headers : undefined,
+      signIn: $<HTMLInputElement>('#editSignIn').checked,
+    })
+    location.assign(redirect || '/connections?' + new URLSearchParams({ status: 'saved', prefix: name }))
+  } catch (e) {
+    $('#editError').textContent = errorText(e)
+    save.disabled = false
+  }
 }
 
 // ---------- Settings ----------

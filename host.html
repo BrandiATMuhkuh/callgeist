@@ -1500,6 +1500,36 @@
         font-weight: 600;
         display: block;
       }
+      /* Edit server */
+      #editDialog textarea,
+      #connectDialog textarea {
+        height: auto;
+        padding: 8px 12px;
+        font: 13px var(--mono);
+        resize: vertical;
+      }
+      .header-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 8px;
+      }
+      .header-row code {
+        font-size: 13px;
+        overflow-wrap: anywhere;
+      }
+      label.check {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 400;
+        margin-top: 4px;
+      }
+      label.check input {
+        width: auto;
+        height: auto;
+      }
       .steps .what span {
         color: var(--muted);
         font-size: 13px;
@@ -2285,6 +2315,17 @@
           <div class="field">
             <label for="clientId">Your own OAuth client ID (optional)</label><input id="clientId" autocomplete="off" />
           </div>
+          <div class="field">
+            <label for="headers">Headers (optional)</label
+            ><textarea
+              id="headers"
+              rows="2"
+              spellcheck="false"
+              autocomplete="off"
+              placeholder="X-API-Key: …"
+            ></textarea>
+            <p class="hint">For servers that take an API key. One per line. Stored encrypted.</p>
+          </div>
           <p>Redirect URL: <code id="callback"></code></p>
         </details>
         <p class="error" id="connectError" style="margin-top: 12px"></p>
@@ -2306,6 +2347,36 @@
           ><button class="btn sm outline" id="copyAsk">Copy</button>
         </div>
       </div>
+    </dialog>
+
+    <dialog id="editDialog">
+      <form id="editForm">
+        <h2>Edit <span id="editTitle"></span></h2>
+        <div class="field" style="margin-top: 16px">
+          <label for="editName">Short name</label
+          ><input id="editName" required pattern="[a-z0-9][a-z0-9\-]{0,30}" autocomplete="off" />
+          <p class="hint">Tool names start with <code id="editExample"></code>. Apps that use them are updated.</p>
+        </div>
+        <div class="field"><label for="editUrl">Server link</label><input id="editUrl" type="url" required /></div>
+        <div class="field">
+          <label>Headers</label>
+          <div id="editHeaders"></div>
+          <textarea
+            id="editNewHeaders"
+            rows="2"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="X-API-Key: …"
+          ></textarea>
+          <p class="hint">Add or replace, one per line. Values are stored encrypted and never shown again.</p>
+        </div>
+        <label class="check"><input type="checkbox" id="editSignIn" /> Sign in at the server again</label>
+        <p class="error" id="editError"></p>
+        <div class="actions">
+          <button type="button" class="btn outline" data-close>Cancel</button
+          ><button class="btn" id="editSave">Save</button>
+        </div>
+      </form>
     </dialog>
 
     <!-- ================= Settings ================= -->

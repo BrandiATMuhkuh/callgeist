@@ -13,7 +13,7 @@ import type { CallToolResult, ClientCapabilities, ServerContext, Tool } from '@m
 import type { Client } from '@modelcontextprotocol/client'
 import { z } from 'zod'
 import { sql } from './db.ts'
-import { listConnections, callTool, openClients, connect, disconnect } from './downstream.ts'
+import { listConnections, callTool, openClients, connect, disconnect, editServer } from './downstream.ts'
 import { baseURL } from './auth.ts'
 import { skill, skillFile } from './public.ts'
 import { registerResources, extensions, wrap } from './resources.ts'
@@ -226,6 +226,7 @@ function proxiedTools(connections: Connection[]): Tool[] {
 interface SetupInput {
   url?: string
   name?: string
+  new_name?: string
 }
 const setupSchemas: Record<string, z.ZodType<SetupInput>> = {
   add_server: z.strictObject({
@@ -238,6 +239,15 @@ const setupSchemas: Record<string, z.ZodType<SetupInput>> = {
   }),
   list_servers: z.strictObject({}),
   remove_server: z.strictObject({ name: z.string().min(1) }),
+  update_server: z.strictObject({
+    name: z.string().min(1).describe('The server to change.'),
+    new_name: z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9-]{0,30}$/)
+      .optional()
+      .describe('Rename it; its tools become <new_name>__<tool> and saved apps are updated.'),
+    url: z.string().url().optional().describe('Point it at another remote MCP URL (https).'),
+  }),
 }
 const setupDescriptions: Record<string, string> = {
   add_server:
@@ -248,6 +258,9 @@ const setupDescriptions: Record<string, string> = {
     'If the result has signInUrl, show it to the user to open in their browser (valid 30 minutes), then call list_servers to confirm. ' +
     'Once a moved server works here, offer to remove it from the local config so Callgeist is the only MCP server, and ask before editing any file.',
   list_servers: 'List the MCP servers connected to Callgeist, with their status and tool count.',
+  update_server:
+    'Rename a connected server or point it at another URL. Headers and API keys are set by the user in Callgeist (Connections → Edit), never here. ' +
+    'If the result has signInUrl, show it to the user to open in their browser.',
   remove_server:
     'Disconnect a server from Callgeist and delete its stored sign-in. Apps that use it stop working. Confirm with the user first.',
 }
@@ -255,7 +268,7 @@ const setupTools = Object.entries(setupSchemas).map(([name, schema]) => ({
   name,
   description: setupDescriptions[name],
   inputSchema: toInputSchema(schema),
-  ...(name !== 'remove_server' && { _meta: { ui: { resourceUri: serversUri } } }),
+  ...(!['remove_server', 'update_server'].includes(name) && { _meta: { ui: { resourceUri: serversUri } } }),
   annotations:
     name === 'list_servers'
       ? { readOnlyHint: true }
@@ -306,6 +319,16 @@ async function handleSetup(
         tools: c.tools.length,
       })),
     })
+  if (name === 'update_server') {
+    if (!connections.some((c) => c.prefix === input.name)) return failure('No server named ' + input.name)
+    const result = await editServer(userId, input.name!, { name: input.new_name, url: input.url })
+    if ('redirect' in result && result.redirect)
+      return text({
+        signInUrl: baseURL + '/connections/sign-in?' + new URLSearchParams({ state: String(result.state) }),
+        note: 'The server wants a sign-in. The user opens signInUrl (valid 30 minutes); then call list_servers.',
+      })
+    return text({ updated: 'connected' in result ? result.connected : input.name })
+  }
   if (name === 'remove_server') {
     if (!input.name || !connections.some((c) => c.prefix === input.name))
       return failure('No server named ' + input.name)

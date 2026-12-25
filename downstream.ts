@@ -24,6 +24,7 @@ interface LoginData {
   tokens?: StoredOAuthTokens
   verifier?: string
   discovery?: OAuthDiscoveryState
+  headers?: Record<string, string> // extra request headers (API keys), set in the Edit dialog
 }
 interface ConnectionRow {
   user_id: string
@@ -200,7 +201,11 @@ export async function listConnections(userId: string) {
 
 async function openClient(url: string, login: Login) {
   const client = new Client(info, { versionNegotiation: { mode: 'auto' } })
-  const transport = new StreamableHTTPClientTransport(new URL(url), { authProvider: login, fetch: remoteFetch })
+  const transport = new StreamableHTTPClientTransport(new URL(url), {
+    authProvider: login,
+    fetch: remoteFetch,
+    requestInit: { headers: login.data.headers ?? {} },
+  })
   await client.connect(transport, { timeout: 15000 })
   return client
 }
@@ -236,15 +241,32 @@ function noteProtocol(userId: string, prefix: string, client: Client) {
 // How long a started sign-in stays valid. Long enough for "the AI shows you a link".
 const signInWindow = 30 * 60_000
 
-export async function connect(userId: string, prefix: string, rawUrl: string, clientId?: string) {
+export async function connect(
+  userId: string,
+  prefix: string,
+  rawUrl: string,
+  clientId?: string,
+  headers?: Record<string, string>,
+) {
   if (!prefixPattern.test(prefix)) throw Error('Name: lowercase letters, digits and dashes.')
   if (await rows.get(userId, prefix)) throw Error('That name is already connected.')
   const url = checkUrl(rawUrl).href
-  const login = new Login(clientId ? { client: { client_id: clientId } } : {})
+  const login = new Login({
+    ...(clientId && { client: { client_id: clientId } }),
+    ...(headers && Object.keys(headers).length && { headers: checkHeaders(headers) }),
+  })
+  return await tryConnect(userId, prefix, url, login)
+}
+
+// Connect with these settings: saved when the server answers, or a pending sign-in when it
+// asks for one (the settings come along and are saved when the sign-in finishes).
+async function tryConnect(userId: string, prefix: string, url: string, login: Login, before?: () => Promise<void>) {
   try {
     const client = await openClient(url, login)
     try {
-      await saveConnection(userId, prefix, url, login.data, await fetchTools(client), client.getInstructions())
+      const tools = await fetchTools(client)
+      await before?.()
+      await saveConnection(userId, prefix, url, login.data, tools, client.getInstructions())
       await noteProtocol(userId, prefix, client)
     } finally {
       await client.close()
@@ -252,6 +274,7 @@ export async function connect(userId: string, prefix: string, rawUrl: string, cl
     return { connected: prefix }
   } catch (e) {
     if (!login.redirect) throw e
+    await before?.()
     await rows.pendingExpire()
     await rows.pendingAdd(login.state(), userId, prefix, url, await seal(login.data), String(login.redirect))
     return { redirect: login.redirect, state: login.state() }
@@ -298,6 +321,86 @@ export async function signInRedirect(userId: string, state: string | null) {
   )
     return null
   return pending.redirect
+}
+
+// Extra headers for servers that take an API key instead of a sign-in. Names a browser
+// would refuse to send, or that the transport sets itself, are not allowed.
+const reservedHeaders =
+  /^(host|content-length|content-type|accept|connection|cookie|mcp-protocol-version|mcp-session-id|transfer-encoding)$/i
+function checkHeaders(headers: Record<string, string>) {
+  for (const [name, value] of Object.entries(headers)) {
+    if (!/^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$/.test(name)) throw Error('Header name not allowed: ' + name)
+    if (reservedHeaders.test(name)) throw Error(name + ' is set by Callgeist and cannot be changed.')
+    if (/[\r\n]/.test(value) || value.length > 4096) throw Error('Header value not allowed for ' + name)
+  }
+  return headers
+}
+
+// The settings of one server for the Edit dialog. Header values never leave the server.
+export async function serverSettings(userId: string, prefix: string) {
+  const row = await rows.get(userId, prefix)
+  if (!row) throw Error('Unknown server: ' + prefix)
+  const data = await open<LoginData>(row.oauth)
+  return { name: row.prefix, url: row.url, headers: Object.keys(data.headers ?? {}), signedIn: Boolean(data.tokens) }
+}
+
+export interface ServerChange {
+  name?: string
+  url?: string
+  headers?: Record<string, string | null> // a value sets the header, null removes it
+  signIn?: boolean // sign in at the server again
+}
+// Change a server: rename it (its tool names and the apps that use them follow), point it at
+// another URL, set or remove headers, or sign in again. Nothing changes when the server
+// doesn't answer with the new settings.
+export async function editServer(userId: string, prefix: string, change: ServerChange) {
+  const row = await rows.get(userId, prefix)
+  if (!row) throw Error('Unknown server: ' + prefix)
+  const name = (change.name ?? prefix).trim().toLowerCase() || prefix
+  if (name !== prefix) {
+    if (!prefixPattern.test(name)) throw Error('Name: lowercase letters, digits and dashes.')
+    if (await rows.get(userId, name)) throw Error('That name is already used.')
+  }
+  const url = change.url ? checkUrl(change.url).href : row.url
+  let data = await open<LoginData>(row.oauth)
+  if (change.headers) {
+    const headers = { ...data.headers }
+    for (const [key, value] of Object.entries(change.headers))
+      if (value === null) delete headers[key]
+      else headers[key] = value
+    data.headers = Object.keys(headers).length ? checkHeaders(headers) : undefined
+  }
+  // Another server, or a fresh sign-in: start over, keeping only the headers.
+  if (url !== row.url || change.signIn) data = { headers: data.headers }
+  const rename = async () => {
+    if (name !== prefix) await renameServer(userId, prefix, name)
+  }
+  if (url === row.url && !change.signIn && !change.headers) {
+    await rename()
+    return { connected: name }
+  }
+  try {
+    return await tryConnect(userId, name, url, new Login(data), rename)
+  } catch (e) {
+    throw Error(`${url} didn't accept these settings, so nothing was changed. ${e instanceof Error ? e.message : e}`, {
+      cause: e,
+    })
+  }
+}
+
+// A new name for a server: its tools are now name__tool, so saved apps that call them are updated.
+async function renameServer(userId: string, from: string, to: string) {
+  const uses = new RegExp(`(?<![A-Za-z0-9_-])${from}__`, 'g')
+  await sql.begin(async (tx) => {
+    await tx`UPDATE cg_connection SET prefix = ${to} WHERE user_id = ${userId} AND prefix = ${from}`
+    for (const app of await tx<
+      { id: string; definition: string }[]
+    >`SELECT id, definition FROM cg_app WHERE user_id = ${userId}`) {
+      const updated = app.definition.replace(uses, `${to}__`)
+      if (updated !== app.definition)
+        await tx`UPDATE cg_app SET definition = ${updated} WHERE user_id = ${userId} AND id = ${app.id}`
+    }
+  })
 }
 
 export async function disconnect(userId: string, prefix: string) {

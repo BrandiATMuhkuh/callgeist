@@ -29,6 +29,8 @@ Add only Callgeist to your AI. Every other MCP server goes into Callgeist, so al
 
 Remote (https) MCP servers only. Local command (stdio) servers cannot run in Callgeist.
 
+**Change a server** with **Edit** on Connections: rename it (its tools and your apps follow), change its link, add headers for servers that take an API key (stored encrypted, values never shown again), or sign in again. Your AI can rename or change the link with `update_server`; API keys are only entered on the website.
+
 ### Try it with public servers
 
 These work without signing in. Add them with one click on the website (Connections → Try with public servers), or paste the link into Add server:
@@ -59,6 +61,7 @@ Ask your AI for an app across your servers: "Build me a Callgeist app that shows
 | `open_tool_app`                                                              | Run a tool that has its own app (MCP Apps, `app: true` in search) and show that app in the chat. |
 | `list_servers`                                                               | Connected servers with status and tool count (opens the Servers app).                            |
 | `add_server`                                                                 | Add a remote MCP server by URL; asks the user to sign in when needed.                            |
+| `update_server`                                                              | Rename a server (its tools and your apps follow) or point it at another URL.                     |
 | `remove_server`                                                              | Disconnect a server and delete its stored sign-in.                                               |
 | `create_app`, `update_app`, `open_app`, `list_apps`, `get_app`, `delete_app` | Save, edit, show and manage apps.                                                                |
 
