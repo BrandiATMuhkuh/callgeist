@@ -110,7 +110,9 @@ async function showServerApp(info: ServerAppInfo | string, result: CallToolResul
 
 let rendered: string | undefined
 app.ontoolresult = async (initial) => {
-  const server = initial._meta?.['callgeist.com/app'] as ServerAppInfo | undefined
+  const structured = initial.structuredContent as Record<string, unknown> | undefined
+  const server = (initial._meta?.['callgeist.com/app'] ?? structured?.['callgeist.com/app']) as
+    ServerAppInfo | undefined
   if (server) return showServerApp(server, initial)
   if (serverName && !initial.isError) return showServerApp(serverName, initial)
   if (initial.isError) {

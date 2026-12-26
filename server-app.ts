@@ -85,7 +85,12 @@ export async function hostServerApp(
     await current.sendToolInput({ arguments: input })
     // The page gets its server's own result, without Callgeist's note.
     const { 'callgeist.com/app': _, ...meta } = result._meta ?? {}
-    await current.sendToolResult({ ...result, _meta: meta })
+    const { 'callgeist.com/app': __, ...structured } = (result.structuredContent ?? {}) as Record<string, unknown>
+    await current.sendToolResult({
+      ...result,
+      _meta: meta,
+      structuredContent: Object.keys(structured).length ? structured : undefined,
+    })
   }
   await bridge.connect(new PostMessageTransport(frame.contentWindow!, frame.contentWindow!))
   frame.srcdoc = html

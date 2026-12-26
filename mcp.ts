@@ -514,7 +514,17 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
     if (!tool || !uiOf(tool)?.resourceUri)
       return failure(name + ' is not an app. Use call_tool, or list_apps for apps.')
     const result = await invoke(name, args?.arguments as Record<string, unknown> | undefined)
-    return { ...result, _meta: { ...result._meta, 'callgeist.com/app': await serverApp(name) } }
+    const info = await serverApp(name)
+    // Also in structuredContent (without the page): some hosts pass the view no _meta.
+    const marker = info && { tool: info.tool, title: info.title, prefix: info.prefix, uri: info.uri }
+    return {
+      ...result,
+      structuredContent: {
+        ...(result.structuredContent as Record<string, unknown> | undefined),
+        'callgeist.com/app': marker,
+      },
+      _meta: { ...result._meta, 'callgeist.com/app': info },
+    }
   }
 
   // A connected server's resource, for a server app in the viewer (read_tool_resource, open_app).
