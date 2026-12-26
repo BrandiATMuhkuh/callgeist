@@ -82,12 +82,21 @@ async function renderCustom(id: string) {
 
 // A connected server's app (open_app with a name): the viewer becomes that app's host.
 let input: Record<string, unknown> = {}
+let serverName: string | undefined
 app.ontoolinput = ({ arguments: args }) => {
   input = (args?.arguments as Record<string, unknown> | undefined) ?? {}
+  serverName = typeof args?.name === 'string' ? args.name : undefined
 }
-async function showServerApp(info: ServerAppInfo, result: CallToolResult) {
+// Hosts like Claude drop the result's _meta; then the viewer asks for the app itself.
+async function fetchServerApp(name: string) {
+  const got = await app.callServerTool({ name: 'get_server_app', arguments: { name } })
+  if (got.isError) throw Error(textOf(got))
+  return got.structuredContent as unknown as ServerAppInfo
+}
+async function showServerApp(info: ServerAppInfo | string, result: CallToolResult) {
   try {
     document.body.classList.add('server-app')
+    if (typeof info === 'string') info = await fetchServerApp(info)
     await hostServerApp(app, info, result, input, document.body)
   } catch (e) {
     document.body.classList.remove('server-app')
@@ -103,6 +112,7 @@ let rendered: string | undefined
 app.ontoolresult = async (initial) => {
   const server = initial._meta?.['callgeist.com/app'] as ServerAppInfo | undefined
   if (server) return showServerApp(server, initial)
+  if (serverName && !initial.isError) return showServerApp(serverName, initial)
   if (initial.isError) {
     section.textContent = textOf(initial)
     section.className = 'failed'

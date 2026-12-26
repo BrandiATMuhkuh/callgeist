@@ -215,6 +215,14 @@ const readToolResourceTool: Tool = {
   },
   _meta: { ui: { visibility: ['app'] } },
 }
+// The page and details of a server app, for the viewer when the host drops the result's
+// _meta (Claude passes only content and structuredContent to the view).
+const getServerAppTool: Tool = {
+  name: 'get_server_app',
+  description: "A connected server's app page, for open_app's viewer.",
+  inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
+  _meta: { ui: { visibility: ['app'] } },
+}
 
 // An app's display name: the tool's title, or its name without the server prefix.
 const appTitle = (tool: Tool) => tool.title ?? tool.annotations?.title ?? tool.name.slice(tool.name.indexOf('__') + 2)
@@ -481,15 +489,13 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
     }
   }
 
-  // Run a connected server's app tool (open_app with a name); the result brings the app page for the viewer.
-  async function openToolApp(args?: Record<string, unknown>) {
-    const name = String(args?.name ?? '')
+  // A connected server's app: the tool with a ui:// page, and the page itself
+  // (hosts like ChatGPT let a view read only its own resource).
+  async function serverApp(name: string) {
     const tool = proxiedTools(connections).find((t) => t.name === name)
     const resourceUri = tool && uiOf(tool)?.resourceUri
-    if (!tool || !resourceUri) return failure(name + ' is not an app. Use call_tool, or list_apps for apps.')
-    const result = await invoke(name, args?.arguments as Record<string, unknown> | undefined)
+    if (!tool || !resourceUri) return undefined
     const prefix = name.slice(0, name.indexOf('__'))
-    // The page comes along: hosts like ChatGPT let a view read only its own resource.
     const page = (
       await readServerPage(prefix, resourceUri).catch((e: unknown) => {
         console.log(`[app] ${name}: reading ${resourceUri} failed: ${errorText(e)}`)
@@ -497,14 +503,18 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
       })
     )?.contents[0]
     const html = page && 'text' in page ? page.text : undefined
-    console.log(`[app] open_app ${name}: page ${html ? html.length + ' chars' : 'missing'}`)
-    return {
-      ...result,
-      _meta: {
-        ...result._meta,
-        'callgeist.com/app': { tool: name, title: appTitle(tool), prefix, uri: wrap(prefix, resourceUri), html },
-      },
-    }
+    console.log(`[app] ${name}: page ${html ? html.length + ' chars' : 'missing'}`)
+    return { tool: name, title: appTitle(tool), prefix, uri: wrap(prefix, resourceUri), html }
+  }
+
+  // Run a connected server's app tool (open_app with a name); the result brings the app page for the viewer.
+  async function openToolApp(args?: Record<string, unknown>) {
+    const name = String(args?.name ?? '')
+    const tool = proxiedTools(connections).find((t) => t.name === name)
+    if (!tool || !uiOf(tool)?.resourceUri)
+      return failure(name + ' is not an app. Use call_tool, or list_apps for apps.')
+    const result = await invoke(name, args?.arguments as Record<string, unknown> | undefined)
+    return { ...result, _meta: { ...result._meta, 'callgeist.com/app': await serverApp(name) } }
   }
 
   // A connected server's resource, for a server app in the viewer (read_tool_resource, open_app).
@@ -579,6 +589,7 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
       searchTool,
       callToolTool,
       readToolResourceTool,
+      getServerAppTool,
       ...setupTools,
       ...appTools,
       ...(explorer ? proxiedTools(connections) : []),
@@ -587,6 +598,10 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
   server.setRequestHandler('tools/call', async ({ params }, ctx) => {
     const { name, arguments: args } = params
     if (name === searchTool.name) return search(args)
+    if (name === getServerAppTool.name) {
+      const info = await serverApp(String(args?.name ?? '')).catch(() => undefined)
+      return info ? { content: [], structuredContent: info } : failure(args?.name + ' is not an app')
+    }
     if (name === readToolResourceTool.name) {
       const { prefix, uri } = (args ?? {}) as { prefix?: string; uri?: string }
       if (!prefix || !uri) return failure('read_tool_resource needs prefix and uri')
