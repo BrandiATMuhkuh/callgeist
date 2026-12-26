@@ -349,6 +349,7 @@ export interface ServerChange {
   url?: string
   headers?: Record<string, string | null> // a value sets the header, null removes it
   signIn?: boolean // sign in at the server again
+  keepHeaders?: boolean // keep the headers when the URL moves to another site (the website only)
 }
 // Change a server: rename it (its tool names and the apps that use them follow), point it at
 // another URL, set or remove headers, or sign in again. Nothing changes when the server
@@ -370,8 +371,10 @@ export async function editServer(userId: string, prefix: string, change: ServerC
       else headers[key] = value
     data.headers = Object.keys(headers).length ? checkHeaders(headers) : undefined
   }
-  // Another server, or a fresh sign-in: start over, keeping only the headers.
-  if (url !== row.url || change.signIn) data = { headers: data.headers }
+  // Another server, or a fresh sign-in: start over, keeping only the headers. Headers (API keys)
+  // go to another site only when the user asked for it on the website, never on the AI's word.
+  const otherSite = new URL(url).origin !== new URL(row.url).origin
+  if (url !== row.url || change.signIn) data = { headers: otherSite && !change.keepHeaders ? undefined : data.headers }
   const rename = async () => {
     if (name !== prefix) await renameServer(userId, prefix, name)
   }

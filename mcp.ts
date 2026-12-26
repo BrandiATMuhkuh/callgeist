@@ -2,6 +2,7 @@
 // signed-in user. Clients get a fixed tool set (search_tools, call_tool, server setup, apps)
 // that reaches every tool of the user's connected servers; the explorer page
 // additionally lists the proxied tools themselves.
+import { iconLink } from './icon-link.ts'
 import {
   Server,
   createMcpHandler,
@@ -148,12 +149,20 @@ const appDescriptions: Record<string, string> = {
 // z.toJSONSchema can't tell that an object schema gives type: 'object', which Tool needs.
 const toInputSchema = (schema: z.ZodType) => z.toJSONSchema(schema, { io: 'input' }) as Tool['inputSchema']
 const appOnly = new Set(['run_app_panel', 'get_app_html', 'call_app_tool'])
+// Tools an app page must not call through its host (an app could change or delete apps).
+// Hosts refuse an app's call to a tool whose visibility leaves out 'app'.
+const modelOnly = new Set(['update_app', 'delete_app', 'update_server'])
 const appTools = Object.entries(appSchemas).map(([name, schema]) => ({
   name,
   description: appDescriptions[name],
   inputSchema: toInputSchema(schema),
-  ...(['create_app', 'open_app', 'update_app'].includes(name) && { _meta: { ui: { resourceUri: viewerUri } } }),
-  ...(appOnly.has(name) && { _meta: { ui: { visibility: ['app'] } } }),
+  _meta: {
+    ui: {
+      ...(['create_app', 'open_app', 'update_app'].includes(name) && { resourceUri: viewerUri }),
+      ...(appOnly.has(name) && { visibility: ['app'] }),
+      ...(modelOnly.has(name) && { visibility: ['model'] }),
+    },
+  },
 }))
 interface AppRow {
   id: string
@@ -224,6 +233,10 @@ const getServerAppTool: Tool = {
   _meta: { ui: { visibility: ['app'] } },
 }
 
+// A domain a server may add to the viewer's CSP: https://host[:port], with an optional *. subdomain
+// wildcard. Nothing else, so a server can't widen the policy with * or inject directives.
+const cspSource = /^https:\/\/(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?$/i
+
 // An app's display name: the tool's title, or its name without the server prefix.
 const appTitle = (tool: Tool) => tool.title ?? tool.annotations?.title ?? tool.name.slice(tool.name.indexOf('__') + 2)
 type Connection = Awaited<ReturnType<typeof listConnections>>[number]
@@ -269,7 +282,7 @@ const setupDescriptions: Record<string, string> = {
     'Once a moved server works here, offer to remove it from the local config so Callgeist is the only MCP server, and ask before editing any file.',
   list_servers: 'List the MCP servers connected to Callgeist, with their status and tool count.',
   update_server:
-    'Rename a connected server or point it at another URL. Headers and API keys are set by the user in Callgeist (Connections → Edit), never here. ' +
+    'Rename a connected server or point it at another URL. Headers and API keys are set by the user in Callgeist (Connections → Edit), never here; a URL on another site drops them. ' +
     'If the result has signInUrl, show it to the user to open in their browser.',
   remove_server:
     'Disconnect a server from Callgeist and delete its stored sign-in. Apps that use it stop working. Confirm with the user first.',
@@ -279,6 +292,7 @@ const setupTools = Object.entries(setupSchemas).map(([name, schema]) => ({
   description: setupDescriptions[name],
   inputSchema: toInputSchema(schema),
   ...(!['remove_server', 'update_server'].includes(name) && { _meta: { ui: { resourceUri: serversUri } } }),
+  ...(modelOnly.has(name) && { _meta: { ui: { visibility: ['model'] } } }),
   annotations:
     name === 'list_servers'
       ? { readOnlyHint: true }
@@ -325,6 +339,7 @@ async function handleSetup(
       servers: connections.map((c) => ({
         name: c.prefix,
         url: c.url,
+        icon: iconLink(baseURL, c.url),
         status: c.error ? 'not working: ' + c.error : 'connected',
         tools: c.tools.length,
       })),
@@ -621,6 +636,8 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
     }
     if (name === callToolTool.name) {
       if (typeof args?.name !== 'string') return failure('call_tool needs a tool name')
+      // Not the model-only tools: call_tool is open to app pages too.
+      if (modelOnly.has(args.name)) return failure(args.name + ' is called directly, not through call_tool')
       if (appSchemas[args.name])
         return handleApp(args.name, args.arguments).catch((e: unknown) => failure(errorText(e)))
       // Passed through as given; the target tool checks its arguments.
@@ -687,7 +704,8 @@ export async function buildServer(userId: string, { explorer = false } = {}) {
             for (const content of read?.contents ?? []) {
               const declared = (content._meta?.ui as { csp?: Record<string, string[]> } | undefined)?.csp ?? {}
               for (const [kind, domains] of Object.entries(declared))
-                if (Array.isArray(domains)) for (const d of domains) (csp[kind] ??= new Set()).add(d)
+                if (Array.isArray(domains))
+                  for (const d of domains) if (cspSource.test(String(d))) (csp[kind] ??= new Set()).add(d)
             }
           }
         } finally {

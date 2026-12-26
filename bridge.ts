@@ -232,7 +232,13 @@ interface AppCsp {
   frameDomains?: string[]
 }
 function withCsp(html: string, csp: AppCsp = {}) {
-  const list = (domains?: string[]) => (domains ?? []).map((d) => ' ' + d).join('')
+  // Only https://host[:port] sources, so a server can't widen the policy or add directives.
+  const safe = /^https:\/\/(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?$/i
+  const list = (domains?: string[]) =>
+    (domains ?? [])
+      .filter((d) => safe.test(d))
+      .map((d) => ' ' + d)
+      .join('')
   const res = list(csp.resourceDomains)
   const policy =
     `default-src 'none'; script-src 'unsafe-inline'${res}; style-src 'unsafe-inline'${res}; ` +

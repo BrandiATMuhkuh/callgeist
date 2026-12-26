@@ -6,7 +6,13 @@ const params = new URLSearchParams(location.search)
 const creating = params.has('new')
 const wantsLogin = params.has('login')
 params.delete('login')
-const next = /^\/(?!\/)/.test(params.get('next') ?? '') ? params.get('next') : null
+// Only a page on this site: paths like /\evil.com lead to other sites, so compare origins.
+const sameSite = (value: string | null) => {
+  if (!value?.startsWith('/')) return null
+  const url = new URL(value, location.origin)
+  return url.origin === location.origin ? url.pathname + url.search + url.hash : null
+}
+const next = sameSite(params.get('next'))
 params.delete('new')
 params.delete('next')
 // Google sends people back here with ?error=… when its login didn't work.

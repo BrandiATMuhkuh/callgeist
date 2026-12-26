@@ -57,6 +57,8 @@ export const auth = betterAuth({
   onAPIError: { errorURL: '/login' },
   // Railway's edge puts the visitor's address in X-Real-IP, so rate limits are per visitor.
   advanced: { ipAddress: { ipAddressHeaders: ['x-real-ip', 'x-forwarded-for'] } },
+  // On everywhere: Better Auth only enables it by itself when NODE_ENV is production.
+  rateLimit: { enabled: true },
   plugins: [
     accountKeys(),
     jwt({ disableSettingJwtHeader: true }),

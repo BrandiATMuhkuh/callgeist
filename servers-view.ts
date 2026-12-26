@@ -8,6 +8,7 @@ import type { CallToolResult, TextContent } from '@modelcontextprotocol/client'
 interface Server {
   name: string
   url: string
+  icon?: string
   status: string
   tools: number
 }
@@ -52,7 +53,7 @@ const data = (result: CallToolResult): unknown => {
 }
 const pretty = (name: string) => name.charAt(0).toUpperCase() + name.slice(1)
 
-function icon(parent: Element, server: { name: string; url?: string }) {
+function icon(parent: Element, server: { name: string; url?: string; icon?: string }) {
   const box = el(parent, 'span', pretty(server.name).charAt(0), 'ico')
   if (!base) return
   const img = new Image()
@@ -60,7 +61,7 @@ function icon(parent: Element, server: { name: string; url?: string }) {
   img.onload = () => {
     if (img.naturalWidth > 1) box.replaceChildren(img)
   }
-  img.src = base + '/server-icon/' + encodeURIComponent(new URL(server.url!).hostname)
+  img.src = server.icon ?? base + '/server-icon/' + encodeURIComponent(new URL(server.url!).hostname)
 }
 
 // A sign-in that add_server started: a button that opens it in the browser.

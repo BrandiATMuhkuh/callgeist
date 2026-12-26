@@ -7,6 +7,7 @@
 //
 // Account-key login, OAuth for MCP clients (DCR and CIMD), the explorer page,
 // connections to other MCP servers, and the stateless /mcp endpoint.
+import { iconSignature } from './icon-link.ts'
 import { requireMcpAuth } from '@better-auth/mcp'
 import { getMigrations } from 'better-auth/db/migration'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
@@ -63,6 +64,10 @@ const secure =
     return response
   }
 // JSON endpoints the explorer page posts to: same origin and signed in only.
+// A request from Callgeist's own pages: its origin, sent as JSON (a plain cross-site form can't).
+const sameSiteJson = (req: Request) =>
+  req.headers.get('origin') === origin && (req.headers.get('content-type') ?? '').startsWith('application/json')
+
 const signedInPost = (handler: (req: Request, userId: string) => Promise<Response>): Handler =>
   secure(async (req) => {
     if (req.headers.get('origin') !== origin) return new Response('Forbidden', { status: 403 })
@@ -132,7 +137,15 @@ async function signIn(req: Request, accountKey: string, oauthQuery?: string) {
   const response = await auth.handler(
     new Request(baseURL + '/api/auth/sign-in/account-key', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', origin, cookie: req.headers.get('cookie') ?? '' },
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: req.headers.get('cookie') ?? '',
+        // Better Auth's rate limit counts per visitor address.
+        ...Object.fromEntries(
+          ['x-real-ip', 'x-forwarded-for'].flatMap((h) => (req.headers.has(h) ? [[h, req.headers.get(h)!]] : [])),
+        ),
+      },
       body: JSON.stringify({ key: accountKey.trim(), ...(oauthQuery && { oauth_query: oauthQuery }) }),
     }),
   )
@@ -174,18 +187,43 @@ async function follow(start: string) {
   }
   return null
 }
+// A body read up to `limit` bytes; null when it is longer (a server can't make us buffer gigabytes).
+async function readLimited(response: Response, limit: number) {
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for await (const chunk of response.body ?? []) {
+    size += chunk.length
+    if (size > limit) {
+      await response.body?.cancel()
+      return null
+    }
+    chunks.push(chunk)
+  }
+  const body = new Uint8Array(size)
+  let at = 0
+  for (const chunk of chunks) {
+    body.set(chunk, at)
+    at += chunk.length
+  }
+  return body
+}
+// Image types served as icons. SVG is allowed: the icon route's CSP stops its scripts.
+const iconTypes = /^image\/(png|jpeg|gif|webp|x-icon|vnd\.microsoft\.icon|svg\+xml)$/
 async function imageAt(url: string) {
   const hit = await follow(url)
   if (!hit?.response.ok) return null
-  const type = hit.response.headers.get('content-type') ?? ''
-  const body = new Uint8Array(await hit.response.arrayBuffer())
-  return body.length > 0 && body.length < 300_000 && /^image\//.test(type) ? { body, type } : null
+  const type = (hit.response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
+  if (!iconTypes.test(type)) return null
+  const body = await readLimited(hit.response, 300_000)
+  return body?.length ? { body, type } : null
 }
 // Icons a homepage declares (<link rel="icon" / "apple-touch-icon">), the biggest first.
 async function declaredIcons(page: string) {
   const hit = await follow(page)
   if (!hit?.response.ok || !(hit.response.headers.get('content-type') ?? '').includes('text/html')) return []
-  const html = (await hit.response.text()).slice(0, 300_000)
+  const bytes = await readLimited(hit.response, 1_000_000)
+  if (!bytes) return []
+  const html = new TextDecoder().decode(bytes)
   const icons = []
   for (const tag of html.match(/<link\b[^>]*>/gi) ?? []) {
     const rel = /\brel\s*=\s*["']?([^"'>]+)/i.exec(tag)?.[1].toLowerCase() ?? ''
@@ -294,21 +332,31 @@ Bun.serve({
     // Better Auth: /api/auth/* plus the OAuth discovery documents MCP clients look for.
     '/server-icon/:host': async (req) => {
       const host = req.params.host.toLowerCase()
-      // Only hosts someone connected, or the public servers offered to try (not an open image proxy).
+      // Public servers' icons for everyone; other hosts only for a signed-in user who connected
+      // them (not an open image proxy, and nobody learns which hosts others use).
+      const open =
+        publicServers.some((p) => new URL(p.url).hostname === host) ||
+        new URL(req.url).searchParams.get('s') === iconSignature(host)
+      const user = open ? undefined : await currentUser(req)
       const known =
         /^[a-z0-9.-]+$/.test(host) &&
-        (publicServers.some((p) => new URL(p.url).hostname === host) ||
-          (
-            await sql`SELECT 1 FROM cg_connection WHERE url LIKE ${'https://' + host + '/%'} OR url = ${'https://' + host} LIMIT 1`
-          ).length > 0)
+        (open ||
+          (!!user &&
+            (
+              await sql`SELECT 1 FROM cg_connection WHERE user_id = ${user.id}
+                AND (url LIKE ${'https://' + host + '/%'} OR url = ${'https://' + host}) LIMIT 1`
+            ).length > 0))
       const icon = known ? await serverIcon(host) : null
+      const cache = 'private, max-age=86400'
       if (!icon?.body)
-        return new Response('No icon', { status: 404, headers: { 'cache-control': 'public, max-age=300' } })
+        return new Response('No icon', { status: 404, headers: { 'cache-control': 'private, max-age=300' } })
       return new Response(icon.body as Uint8Array<ArrayBuffer>, {
         headers: {
           'content-type': icon.type,
-          'cache-control': 'public, max-age=86400',
-          'access-control-allow-origin': '*',
+          'cache-control': cache,
+          // Opened directly, an SVG would be a page on our origin: no scripts, no requests.
+          'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+          'x-content-type-options': 'nosniff',
         },
       })
     },
@@ -375,7 +423,8 @@ Bun.serve({
     '/login/options': () => json(providers),
     '/consent': consent,
     '/account/create': {
-      POST: secure(async () => {
+      POST: secure(async (req) => {
+        if (!sameSiteJson(req)) return new Response('Forbidden', { status: 403 })
         if (process.env.CALLGEIST_SIGNUPS === 'off')
           return json({ error: 'New accounts are closed on this server.' }, 403)
         const account = newAccountId()
@@ -390,6 +439,8 @@ Bun.serve({
     },
     '/account/login': {
       POST: secure(async (req) => {
+        // Only from Callgeist's own pages: another site must not log a visitor into its account.
+        if (!sameSiteJson(req)) return new Response('Forbidden', { status: 403 })
         const { key, oauthQuery } = await req.json()
         return signIn(req, key, oauthQuery)
       }),
@@ -587,7 +638,15 @@ Bun.serve({
             ),
           )
         if (action === 'edit')
-          return json(await editServer(userId, String(prefix), { name, url: url || undefined, headers, signIn }))
+          return json(
+            await editServer(userId, String(prefix), {
+              name,
+              url: url || undefined,
+              headers,
+              signIn,
+              keepHeaders: true,
+            }),
+          )
         if (action === 'disconnect') {
           await disconnect(userId, prefix)
           return json({})
