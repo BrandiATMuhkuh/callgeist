@@ -8,6 +8,7 @@
 // Account-key login, OAuth for MCP clients (DCR and CIMD), the explorer page,
 // connections to other MCP servers, and the stateless /mcp endpoint.
 import { iconSignature } from './icon-link.ts'
+import { httpsOnly } from './https-only.ts'
 import { requireMcpAuth } from '@better-auth/mcp'
 import { getMigrations } from 'better-auth/db/migration'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
@@ -189,15 +190,19 @@ async function follow(start: string) {
 }
 // A body read up to `limit` bytes; null when it is longer (a server can't make us buffer gigabytes).
 async function readLimited(response: Response, limit: number) {
+  const reader = response.body?.getReader()
+  if (!reader) return null
   const chunks: Uint8Array[] = []
   let size = 0
-  for await (const chunk of response.body ?? []) {
-    size += chunk.length
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.length
     if (size > limit) {
-      await response.body?.cancel()
+      await reader.cancel().catch(() => {})
       return null
     }
-    chunks.push(chunk)
+    chunks.push(value)
   }
   const body = new Uint8Array(size)
   let at = 0
@@ -328,374 +333,390 @@ const selfCheckPaths = [
 Bun.serve({
   port,
   hostname: process.env.HOST ?? (baseURL.startsWith('http://localhost') ? '127.0.0.1' : '0.0.0.0'),
-  routes: {
-    // Better Auth: /api/auth/* plus the OAuth discovery documents MCP clients look for.
-    '/server-icon/:host': async (req) => {
-      const host = req.params.host.toLowerCase()
-      // Public servers' icons for everyone; other hosts only for a signed-in user who connected
-      // them (not an open image proxy, and nobody learns which hosts others use).
-      const open =
-        publicServers.some((p) => new URL(p.url).hostname === host) ||
-        new URL(req.url).searchParams.get('s') === iconSignature(host)
-      const user = open ? undefined : await currentUser(req)
-      const known =
-        /^[a-z0-9.-]+$/.test(host) &&
-        (open ||
-          (!!user &&
-            (
-              await sql`SELECT 1 FROM cg_connection WHERE user_id = ${user.id}
+  routes: httpsOnly(
+    {
+      // Better Auth: /api/auth/* plus the OAuth discovery documents MCP clients look for.
+      '/server-icon/:host': async (req) => {
+        const host = req.params.host.toLowerCase()
+        // Public servers' icons for everyone; other hosts only for a signed-in user who connected
+        // them (not an open image proxy, and nobody learns which hosts others use).
+        const open =
+          publicServers.some((p) => new URL(p.url).hostname === host) ||
+          new URL(req.url).searchParams.get('s') === iconSignature(host)
+        const user = open ? undefined : await currentUser(req)
+        const known =
+          /^[a-z0-9.-]+$/.test(host) &&
+          (open ||
+            (!!user &&
+              (
+                await sql`SELECT 1 FROM cg_connection WHERE user_id = ${user.id}
                 AND (url LIKE ${'https://' + host + '/%'} OR url = ${'https://' + host}) LIMIT 1`
-            ).length > 0))
-      const icon = known ? await serverIcon(host) : null
-      const cache = 'private, max-age=86400'
-      if (!icon?.body)
-        return new Response('No icon', { status: 404, headers: { 'cache-control': 'private, max-age=300' } })
-      return new Response(icon.body as Uint8Array<ArrayBuffer>, {
-        headers: {
-          'content-type': icon.type,
-          'cache-control': cache,
-          // Opened directly, an SVG would be a page on our origin: no scripts, no requests.
-          'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
-          'x-content-type-options': 'nosniff',
-        },
-      })
-    },
-    '/healthz': async () => {
-      const database = await sql`SELECT 1 AS ok`.then(
-        () => true,
-        () => false,
-      )
-      const ok = health.ok && database
-      return json({ ok, failures: database ? health.failures : [...health.failures, 'database'] }, ok ? 200 : 503)
-    },
-    '/api/auth/*': (req) => logged(req, () => auth.handler(req)),
-    '/.well-known/*': (req) => logged(req, () => auth.handler(req)),
-    // MCP clients POST here with a token. A person who opens the link in a browser gets a
-    // page instead of a JSON error: how to add it to their AI.
-    '/mcp': async (req) => {
-      if (
-        req.method === 'GET' &&
-        !req.headers.get('authorization') &&
-        req.headers.get('accept')?.includes('text/html')
-      ) {
-        return redirect((await currentUser(req)) ? '/settings' : '/?from=mcp')
-      }
-      return logged(req, () => protectedMcp(req))
-    },
-
-    // Pages (Bun bundles each HTML file with its scripts and styles). They hold no
-    // user data; they load everything from the signed-in JSON routes below.
-    // Icons for browsers, favicon services and MCP clients (the server info lists them).
-    '/favicon.ico': new Response(await Bun.file(import.meta.dir + '/favicon.ico').bytes(), {
-      headers: { 'content-type': 'image/x-icon', 'cache-control': 'public, max-age=86400' },
-    }),
-    '/apple-touch-icon.png': new Response(await Bun.file(import.meta.dir + '/icons/icon-180.png').bytes(), {
-      headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' },
-    }),
-    // Brand logos (CC0, see brand/LICENSE.md) at fixed paths, for scripts that build the signed-in pages.
-    '/brand/:file': (req) => {
-      const file = req.params.file
-      if (!/^[a-z-]+\.svg$/.test(file)) return new Response('Not found', { status: 404 })
-      const svg = Bun.file(import.meta.dir + '/brand/' + file)
-      return svg.size
-        ? new Response(svg, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=86400' } })
-        : new Response('Not found', { status: 404 })
-    },
-    '/icons/:file': (req) => {
-      const file = req.params.file
-      if (!/^icon-(32|180|512)\.png$/.test(file)) return new Response('Not found', { status: 404 })
-      return new Response(Bun.file(import.meta.dir + '/icons/' + file), {
-        headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' },
-      })
-    },
-    '/': negotiated('/', '/_page/home', '/index.md'),
-    '/_page/home': home,
-    '/docs': negotiated('/docs', '/_page/docs', '/docs.md'),
-    '/_page/docs': docsPage,
-    ...publicRoutes,
-    '/connections': home,
-    '/apps': home,
-    '/settings': home,
-    '/apps/:id': home,
-    '/developer': developer,
-    '/login': login,
-    // Which outside logins are set up, so the login page shows only those buttons.
-    '/login/options': () => json(providers),
-    '/consent': consent,
-    '/account/create': {
-      POST: secure(async (req) => {
-        if (!sameSiteJson(req)) return new Response('Forbidden', { status: 403 })
-        if (process.env.CALLGEIST_SIGNUPS === 'off')
-          return json({ error: 'New accounts are closed on this server.' }, 403)
-        const account = newAccountId()
-        const ctx = await auth.$context
-        const now = new Date()
-        const user = await ctx.internalAdapter.createUser(
-          { email: emailFor(account), name: 'Callgeist user', emailVerified: false, createdAt: now, updatedAt: now },
-          { method: 'account-key' },
+              ).length > 0))
+        const icon = known ? await serverIcon(host) : null
+        const cache = 'private, max-age=86400'
+        if (!icon?.body)
+          return new Response('No icon', { status: 404, headers: { 'cache-control': 'private, max-age=300' } })
+        return new Response(icon.body as Uint8Array<ArrayBuffer>, {
+          headers: {
+            'content-type': icon.type,
+            'cache-control': cache,
+            // Opened directly, an SVG would be a page on our origin: no scripts, no requests.
+            'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+            'x-content-type-options': 'nosniff',
+          },
+        })
+      },
+      '/healthz': async () => {
+        const database = await sql`SELECT 1 AS ok`.then(
+          () => true,
+          () => false,
         )
-        return json({ key: await addKey(user.id, account) })
+        const ok = health.ok && database
+        return json({ ok, failures: database ? health.failures : [...health.failures, 'database'] }, ok ? 200 : 503)
+      },
+      '/api/auth/*': (req) => logged(req, () => auth.handler(req)),
+      '/.well-known/*': (req) => logged(req, () => auth.handler(req)),
+      // MCP clients POST here with a token. A person who opens the link in a browser gets a
+      // page instead of a JSON error: how to add it to their AI.
+      '/mcp': async (req) => {
+        if (
+          req.method === 'GET' &&
+          !req.headers.get('authorization') &&
+          req.headers.get('accept')?.includes('text/html')
+        ) {
+          return redirect((await currentUser(req)) ? '/settings' : '/?from=mcp')
+        }
+        return logged(req, () => protectedMcp(req))
+      },
+
+      // Pages (Bun bundles each HTML file with its scripts and styles). They hold no
+      // user data; they load everything from the signed-in JSON routes below.
+      // Icons for browsers, favicon services and MCP clients (the server info lists them).
+      '/favicon.ico': new Response(await Bun.file(import.meta.dir + '/favicon.ico').bytes(), {
+        headers: { 'content-type': 'image/x-icon', 'cache-control': 'public, max-age=86400' },
       }),
-    },
-    '/account/login': {
-      POST: secure(async (req) => {
-        // Only from Callgeist's own pages: another site must not log a visitor into its account.
-        if (!sameSiteJson(req)) return new Response('Forbidden', { status: 403 })
-        const { key, oauthQuery } = await req.json()
-        return signIn(req, key, oauthQuery)
+      '/apple-touch-icon.png': new Response(await Bun.file(import.meta.dir + '/icons/icon-180.png').bytes(), {
+        headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' },
       }),
-    },
-    '/account/info': {
-      GET: secure(async (req) => {
-        const user = await currentUser(req)
-        if (!user) return json({ error: 'Sign in first.' }, 401)
-        // AI clients (Claude, Codex, ChatGPT…) this account allowed, and when each last refreshed its access.
-        const clients = await sql`
+      // Brand logos (CC0, see brand/LICENSE.md) at fixed paths, for scripts that build the signed-in pages.
+      '/brand/:file': (req) => {
+        const file = req.params.file
+        if (!/^[a-z-]+\.svg$/.test(file)) return new Response('Not found', { status: 404 })
+        const svg = Bun.file(import.meta.dir + '/brand/' + file)
+        return svg.size
+          ? new Response(svg, {
+              headers: { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=86400' },
+            })
+          : new Response('Not found', { status: 404 })
+      },
+      '/icons/:file': (req) => {
+        const file = req.params.file
+        if (!/^icon-(32|180|512)\.png$/.test(file)) return new Response('Not found', { status: 404 })
+        return new Response(Bun.file(import.meta.dir + '/icons/' + file), {
+          headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' },
+        })
+      },
+      '/': negotiated('/', '/_page/home', '/index.md'),
+      '/_page/home': home,
+      '/docs': negotiated('/docs', '/_page/docs', '/docs.md'),
+      '/_page/docs': docsPage,
+      ...publicRoutes,
+      '/connections': home,
+      '/apps': home,
+      '/settings': home,
+      '/apps/:id': home,
+      '/developer': developer,
+      '/login': login,
+      // Which outside logins are set up, so the login page shows only those buttons.
+      '/login/options': () => json(providers),
+      '/consent': consent,
+      '/account/create': {
+        POST: secure(async (req) => {
+          if (!sameSiteJson(req)) return new Response('Forbidden', { status: 403 })
+          if (process.env.CALLGEIST_SIGNUPS === 'off')
+            return json({ error: 'New accounts are closed on this server.' }, 403)
+          const account = newAccountId()
+          const ctx = await auth.$context
+          const now = new Date()
+          const user = await ctx.internalAdapter.createUser(
+            { email: emailFor(account), name: 'Callgeist user', emailVerified: false, createdAt: now, updatedAt: now },
+            { method: 'account-key' },
+          )
+          return json({ key: await addKey(user.id, account) })
+        }),
+      },
+      '/account/login': {
+        POST: secure(async (req) => {
+          // Only from Callgeist's own pages: another site must not log a visitor into its account.
+          if (!sameSiteJson(req)) return new Response('Forbidden', { status: 403 })
+          const { key, oauthQuery } = await req.json()
+          return signIn(req, key, oauthQuery)
+        }),
+      },
+      '/account/info': {
+        GET: secure(async (req) => {
+          const user = await currentUser(req)
+          if (!user) return json({ error: 'Sign in first.' }, 401)
+          // AI clients (Claude, Codex, ChatGPT…) this account allowed, and when each last refreshed its access.
+          const clients = await sql`
           SELECT k.clientId AS id, coalesce(c.name, 'Unnamed client') AS name, min(k.createdAt) AS allowedAt,
             (SELECT max(t.createdAt) FROM oauthRefreshToken t WHERE t.clientId = k.clientId AND t.userId = ${user.id}) AS lastUsed
           FROM oauthConsent k LEFT JOIN oauthClient c ON c.clientId = k.clientId
           WHERE k.userId = ${user.id} GROUP BY k.clientId ORDER BY lastUsed DESC`
-        const passkeys =
-          await sql`SELECT id, name, deviceType, backedUp, createdAt FROM passkey WHERE userId = ${user.id} ORDER BY createdAt`
-        return json({
-          account: user.email.split('@')[0],
-          createdAt: user.createdAt,
-          mcpUrl: resource,
-          clients,
-          installLinks,
-          passkeys,
-          providers,
-          linked:
-            await sql`SELECT providerId AS provider, createdAt FROM account WHERE userId = ${user.id} AND providerId != 'credential'`,
-          keys: (await listKeys(user.id)).map((k) => ({
-            id: k.id,
-            label: keyLabel(user.email.split('@')[0], k.hint),
-            createdAt: k.created_at,
-            lastUsed: k.last_used_at,
-          })),
-        })
-      }),
-    },
-    '/account/clients/remove': {
-      POST: accountRoute(async ({ id }, user) => {
-        // Without consent and refresh tokens the client has to ask again; its current access token runs out within the hour.
-        await sql`DELETE FROM oauthConsent WHERE userId = ${user.id} AND clientId = ${String(id)}`
-        await sql`DELETE FROM oauthRefreshToken WHERE userId = ${user.id} AND clientId = ${String(id)}`
-        await sql`DELETE FROM oauthAccessToken WHERE userId = ${user.id} AND clientId = ${String(id)}`
-        return json({})
-      }),
-    },
-    // Account keys: add as many as you like (up to keyLimit), remove any but your last way to log in.
-    '/account/keys/add': {
-      POST: accountRoute(async (_body, user) => {
-        if ((await listKeys(user.id)).length >= keyLimit)
-          return json({ error: `You have ${keyLimit} keys. Remove one first.` }, 400)
-        return json({ key: await addKey(user.id, user.email.split('@')[0]) })
-      }),
-    },
-    '/account/keys/remove': {
-      POST: accountRoute(async ({ id }, user) => {
-        if ((await loginCount(user.id)) <= 1)
-          return json({ error: 'This is your last way to log in. Add a passkey or another key first.' }, 400)
-        await sql`DELETE FROM cg_account_key WHERE id = ${String(id)} AND user_id = ${user.id}`
-        return json({})
-      }),
-    },
-    // Merge another account into this one (proved with one of its keys): its servers, apps and
-    // passkeys move here, then it is deleted. Its keys and its AI access end with it.
-    '/account/merge': {
-      POST: accountRoute(async ({ key }, user) => {
-        const ctx = await auth.$context
-        const found = await verifyKey(key, (hash, password) => ctx.password.verify({ hash, password }))
-        if (!found) return json({ error: 'That key does not open a Callgeist account.' }, 400)
-        const other = found.userId
-        if (other === user.id) return json({ error: 'That is a key of this account. Use a key of the other one.' }, 400)
-        const renamed: string[] = []
-        const moved = await sql.begin(async (tx) => {
-          const taken = new Set(
-            (await tx<{ prefix: string }[]>`SELECT prefix FROM cg_connection WHERE user_id = ${user.id}`).map(
-              (r) => r.prefix,
-            ),
-          )
-          const servers = await tx<{ prefix: string }[]>`SELECT prefix FROM cg_connection WHERE user_id = ${other}`
-          for (const { prefix } of servers) {
-            let name = prefix
-            for (let n = 2; taken.has(name); n++) name = `${prefix}-${n}`
-            if (name !== prefix) renamed.push(`${prefix} → ${name}`)
-            taken.add(name)
-            await tx`UPDATE cg_connection SET user_id = ${user.id}, prefix = ${name} WHERE user_id = ${other} AND prefix = ${prefix}`
-          }
-          const [{ apps }] = await tx<{ apps: number }[]>`SELECT count(*) AS apps FROM cg_app WHERE user_id = ${other}`
-          await tx`UPDATE cg_app SET user_id = ${user.id} WHERE user_id = ${other}`
-          const [{ passkeys }] = await tx<
-            { passkeys: number }[]
-          >`SELECT count(*) AS passkeys FROM passkey WHERE userId = ${other}`
-          await tx`UPDATE passkey SET userId = ${user.id} WHERE userId = ${other}`
-          // Its Google login comes along, unless this account already has one.
-          await tx`UPDATE account SET userId = ${user.id} WHERE userId = ${other} AND providerId != 'credential'
+          const passkeys =
+            await sql`SELECT id, name, deviceType, backedUp, createdAt FROM passkey WHERE userId = ${user.id} ORDER BY createdAt`
+          return json({
+            account: user.email.split('@')[0],
+            createdAt: user.createdAt,
+            mcpUrl: resource,
+            clients,
+            installLinks,
+            passkeys,
+            providers,
+            linked:
+              await sql`SELECT providerId AS provider, createdAt FROM account WHERE userId = ${user.id} AND providerId != 'credential'`,
+            keys: (await listKeys(user.id)).map((k) => ({
+              id: k.id,
+              label: keyLabel(user.email.split('@')[0], k.hint),
+              createdAt: k.created_at,
+              lastUsed: k.last_used_at,
+            })),
+          })
+        }),
+      },
+      '/account/clients/remove': {
+        POST: accountRoute(async ({ id }, user) => {
+          // Without consent and refresh tokens the client has to ask again; its current access token runs out within the hour.
+          await sql`DELETE FROM oauthConsent WHERE userId = ${user.id} AND clientId = ${String(id)}`
+          await sql`DELETE FROM oauthRefreshToken WHERE userId = ${user.id} AND clientId = ${String(id)}`
+          await sql`DELETE FROM oauthAccessToken WHERE userId = ${user.id} AND clientId = ${String(id)}`
+          return json({})
+        }),
+      },
+      // Account keys: add as many as you like (up to keyLimit), remove any but your last way to log in.
+      '/account/keys/add': {
+        POST: accountRoute(async (_body, user) => {
+          if ((await listKeys(user.id)).length >= keyLimit)
+            return json({ error: `You have ${keyLimit} keys. Remove one first.` }, 400)
+          return json({ key: await addKey(user.id, user.email.split('@')[0]) })
+        }),
+      },
+      '/account/keys/remove': {
+        POST: accountRoute(async ({ id }, user) => {
+          if ((await loginCount(user.id)) <= 1)
+            return json({ error: 'This is your last way to log in. Add a passkey or another key first.' }, 400)
+          await sql`DELETE FROM cg_account_key WHERE id = ${String(id)} AND user_id = ${user.id}`
+          return json({})
+        }),
+      },
+      // Merge another account into this one (proved with one of its keys): its servers, apps and
+      // passkeys move here, then it is deleted. Its keys and its AI access end with it.
+      '/account/merge': {
+        POST: accountRoute(async ({ key }, user) => {
+          const ctx = await auth.$context
+          const found = await verifyKey(key, (hash, password) => ctx.password.verify({ hash, password }))
+          if (!found) return json({ error: 'That key does not open a Callgeist account.' }, 400)
+          const other = found.userId
+          if (other === user.id)
+            return json({ error: 'That is a key of this account. Use a key of the other one.' }, 400)
+          const renamed: string[] = []
+          const moved = await sql.begin(async (tx) => {
+            const taken = new Set(
+              (await tx<{ prefix: string }[]>`SELECT prefix FROM cg_connection WHERE user_id = ${user.id}`).map(
+                (r) => r.prefix,
+              ),
+            )
+            const servers = await tx<{ prefix: string }[]>`SELECT prefix FROM cg_connection WHERE user_id = ${other}`
+            for (const { prefix } of servers) {
+              let name = prefix
+              for (let n = 2; taken.has(name); n++) name = `${prefix}-${n}`
+              if (name !== prefix) renamed.push(`${prefix} → ${name}`)
+              taken.add(name)
+              await tx`UPDATE cg_connection SET user_id = ${user.id}, prefix = ${name} WHERE user_id = ${other} AND prefix = ${prefix}`
+            }
+            const [{ apps }] = await tx<
+              { apps: number }[]
+            >`SELECT count(*) AS apps FROM cg_app WHERE user_id = ${other}`
+            await tx`UPDATE cg_app SET user_id = ${user.id} WHERE user_id = ${other}`
+            const [{ passkeys }] = await tx<
+              { passkeys: number }[]
+            >`SELECT count(*) AS passkeys FROM passkey WHERE userId = ${other}`
+            await tx`UPDATE passkey SET userId = ${user.id} WHERE userId = ${other}`
+            // Its Google login comes along, unless this account already has one.
+            await tx`UPDATE account SET userId = ${user.id} WHERE userId = ${other} AND providerId != 'credential'
             AND providerId NOT IN (SELECT providerId FROM account WHERE userId = ${user.id})`
-          for (const table of ['cg_pending_login', 'cg_account_key'])
-            await tx.unsafe(`DELETE FROM ${table} WHERE user_id = ?`, [other])
-          for (const table of ['oauthConsent', 'oauthRefreshToken', 'oauthAccessToken', 'session', 'account'])
-            await tx.unsafe(`DELETE FROM "${table}" WHERE userId = ?`, [other])
-          await tx`DELETE FROM "user" WHERE id = ${other}`
-          return { servers: servers.length, apps: Number(apps), passkeys: Number(passkeys) }
-        })
-        return json({ ...moved, renamed })
-      }),
-    },
-    '/account/delete': {
-      POST: accountRoute(async ({ account }, user) => {
-        if (String(account ?? '').trim() !== user.email.split('@')[0])
-          return json({ error: 'That is not your account ID.' }, 400)
-        for (const table of ['cg_connection', 'cg_pending_login', 'cg_app', 'cg_account_key'])
-          await sql.unsafe(`DELETE FROM ${table} WHERE user_id = ?`, [user.id])
-        for (const table of ['oauthConsent', 'oauthRefreshToken', 'oauthAccessToken', 'session', 'account', 'passkey'])
-          await sql.unsafe(`DELETE FROM "${table}" WHERE userId = ?`, [user.id])
-        await sql`DELETE FROM "user" WHERE id = ${user.id}`
-        return json({})
-      }),
-    },
-    '/consent/info': {
-      GET: secure(async (req) => {
-        if (!(await currentUser(req))) return json({ error: 'Sign in first.' }, 401)
-        const clientId = new URL(req.url).searchParams.get('client_id')
-        const client = clientId
-          ? await auth.api
-              .getOAuthClientPublic({ query: { client_id: clientId }, headers: req.headers })
-              .catch(() => null)
-          : null
-        return json({ name: client?.client_name ?? 'An AI app' })
-      }),
-    },
+            for (const table of ['cg_pending_login', 'cg_account_key'])
+              await tx.unsafe(`DELETE FROM ${table} WHERE user_id = ?`, [other])
+            for (const table of ['oauthConsent', 'oauthRefreshToken', 'oauthAccessToken', 'session', 'account'])
+              await tx.unsafe(`DELETE FROM "${table}" WHERE userId = ?`, [other])
+            await tx`DELETE FROM "user" WHERE id = ${other}`
+            return { servers: servers.length, apps: Number(apps), passkeys: Number(passkeys) }
+          })
+          return json({ ...moved, renamed })
+        }),
+      },
+      '/account/delete': {
+        POST: accountRoute(async ({ account }, user) => {
+          if (String(account ?? '').trim() !== user.email.split('@')[0])
+            return json({ error: 'That is not your account ID.' }, 400)
+          for (const table of ['cg_connection', 'cg_pending_login', 'cg_app', 'cg_account_key'])
+            await sql.unsafe(`DELETE FROM ${table} WHERE user_id = ?`, [user.id])
+          for (const table of [
+            'oauthConsent',
+            'oauthRefreshToken',
+            'oauthAccessToken',
+            'session',
+            'account',
+            'passkey',
+          ])
+            await sql.unsafe(`DELETE FROM "${table}" WHERE userId = ?`, [user.id])
+          await sql`DELETE FROM "user" WHERE id = ${user.id}`
+          return json({})
+        }),
+      },
+      '/consent/info': {
+        GET: secure(async (req) => {
+          if (!(await currentUser(req))) return json({ error: 'Sign in first.' }, 401)
+          const clientId = new URL(req.url).searchParams.get('client_id')
+          const client = clientId
+            ? await auth.api
+                .getOAuthClientPublic({ query: { client_id: clientId }, headers: req.headers })
+                .catch(() => null)
+            : null
+          return json({ name: client?.client_name ?? 'An AI app' })
+        }),
+      },
 
-    '/trace': {
-      GET: secure(async (req) => {
-        const user = await currentUser(req)
-        if (!user) return json({ error: 'Sign in first.' }, 401)
-        return json({ server: 'callgeist', pid: process.pid, requests: traces.get(user.id) ?? [] })
-      }),
-    },
-    '/app': {
-      GET: secure(async (req) => {
-        const user = await currentUser(req)
-        if (!user) return json({ error: 'Sign in first.' }, 401)
-        return json(
-          await withUserClient(user.id, async (client) => {
-            const result = await client.listTools()
-            return {
-              ...(result._meta?.['callgeist.com/discovery'] as object),
-              tools: result.tools,
-              version: client.getNegotiatedProtocolVersion(),
-              mcpUrl: resource,
-            }
-          }),
-        )
-      }),
-    },
-    '/call': {
-      POST: signedInPost(async (req, userId) =>
-        json(await withUserClient(userId, async (client) => client.callTool(await req.json()))),
-      ),
-    },
-    '/resources': {
-      POST: signedInPost(async (_req, userId) =>
-        json(
-          await withUserClient(userId, async (client) => {
-            const [files, templates] = await Promise.all([client.listResources(), client.listResourceTemplates()])
-            return {
-              resources: files.resources,
-              templates: templates.resourceTemplates,
-              errors: {
-                ...(files._meta?.errors as object),
-                ...(templates._meta?.errors as object),
-                ...(files._meta?.skillErrors as object),
-              },
-            }
-          }),
-        ),
-      ),
-    },
-    '/read': {
-      POST: signedInPost(async (req, userId) => {
-        const { uri } = await req.json()
-        return json(await withUserClient(userId, async (client) => (await client.readResource({ uri })).contents))
-      }),
-    },
-    '/connections/update': {
-      POST: signedInPost(async (req, userId) => {
-        const { action, prefix, url, clientId, headers, name, signIn } = await req.json()
-        if (action === 'connect')
+      '/trace': {
+        GET: secure(async (req) => {
+          const user = await currentUser(req)
+          if (!user) return json({ error: 'Sign in first.' }, 401)
+          return json({ server: 'callgeist', pid: process.pid, requests: traces.get(user.id) ?? [] })
+        }),
+      },
+      '/app': {
+        GET: secure(async (req) => {
+          const user = await currentUser(req)
+          if (!user) return json({ error: 'Sign in first.' }, 401)
           return json(
-            await connect(
-              userId,
-              String(prefix ?? '')
-                .trim()
-                .toLowerCase(),
-              url,
-              clientId || undefined,
-              headers ?? undefined,
-            ),
-          )
-        if (action === 'edit')
-          return json(
-            await editServer(userId, String(prefix), {
-              name,
-              url: url || undefined,
-              headers,
-              signIn,
-              keepHeaders: true,
+            await withUserClient(user.id, async (client) => {
+              const result = await client.listTools()
+              return {
+                ...(result._meta?.['callgeist.com/discovery'] as object),
+                tools: result.tools,
+                version: client.getNegotiatedProtocolVersion(),
+                mcpUrl: resource,
+              }
             }),
           )
-        if (action === 'disconnect') {
-          await disconnect(userId, prefix)
-          return json({})
-        }
-        if (action === 'refresh') {
-          await refreshTools(userId, prefix)
-          return json({})
-        }
-        return new Response('Unknown action', { status: 400 })
-      }),
+        }),
+      },
+      '/call': {
+        POST: signedInPost(async (req, userId) =>
+          json(await withUserClient(userId, async (client) => client.callTool(await req.json()))),
+        ),
+      },
+      '/resources': {
+        POST: signedInPost(async (_req, userId) =>
+          json(
+            await withUserClient(userId, async (client) => {
+              const [files, templates] = await Promise.all([client.listResources(), client.listResourceTemplates()])
+              return {
+                resources: files.resources,
+                templates: templates.resourceTemplates,
+                errors: {
+                  ...(files._meta?.errors as object),
+                  ...(templates._meta?.errors as object),
+                  ...(files._meta?.skillErrors as object),
+                },
+              }
+            }),
+          ),
+        ),
+      },
+      '/read': {
+        POST: signedInPost(async (req, userId) => {
+          const { uri } = await req.json()
+          return json(await withUserClient(userId, async (client) => (await client.readResource({ uri })).contents))
+        }),
+      },
+      '/connections/update': {
+        POST: signedInPost(async (req, userId) => {
+          const { action, prefix, url, clientId, headers, name, signIn } = await req.json()
+          if (action === 'connect')
+            return json(
+              await connect(
+                userId,
+                String(prefix ?? '')
+                  .trim()
+                  .toLowerCase(),
+                url,
+                clientId || undefined,
+                headers ?? undefined,
+              ),
+            )
+          if (action === 'edit')
+            return json(
+              await editServer(userId, String(prefix), {
+                name,
+                url: url || undefined,
+                headers,
+                signIn,
+                keepHeaders: true,
+              }),
+            )
+          if (action === 'disconnect') {
+            await disconnect(userId, prefix)
+            return json({})
+          }
+          if (action === 'refresh') {
+            await refreshTools(userId, prefix)
+            return json({})
+          }
+          return new Response('Unknown action', { status: 400 })
+        }),
+      },
+      // One server's settings for the Edit dialog (header names only, never their values).
+      '/connections/settings': {
+        GET: secure(async (req) => {
+          const user = await currentUser(req)
+          if (!user) return json({ error: 'Sign in first.' }, 401)
+          try {
+            return json(await serverSettings(user.id, new URL(req.url).searchParams.get('prefix') ?? ''))
+          } catch (e) {
+            return json({ error: e instanceof Error ? e.message : String(e) }, 404)
+          }
+        }),
+      },
+      // A sign-in the AI started with add_server: continue only for the same signed-in user.
+      '/connections/sign-in': {
+        GET: secure(async (req) => {
+          const url = new URL(req.url)
+          const user = await currentUser(req)
+          if (!user) return redirect('/login?' + new URLSearchParams({ next: url.pathname + url.search }))
+          const target = await signInRedirect(user.id, url.searchParams.get('state'))
+          return redirect(target ?? '/connections?status=expired')
+        }),
+      },
+      '/connections/callback': {
+        GET: secure(async (req) => {
+          const user = await currentUser(req)
+          if (!user) return redirect('/login')
+          const query = new URL(req.url).searchParams
+          if (query.get('error')) return redirect('/connections?status=cancelled')
+          try {
+            const prefix = await finishConnect(user.id, query.get('state'), query.get('code'), query.get('iss'))
+            return redirect('/connections?' + new URLSearchParams({ status: 'connected', prefix }))
+          } catch {
+            return redirect('/connections?status=failed')
+          }
+        }),
+      },
+      '/comparison': new Response('Not found', { status: 404 }),
     },
-    // One server's settings for the Edit dialog (header names only, never their values).
-    '/connections/settings': {
-      GET: secure(async (req) => {
-        const user = await currentUser(req)
-        if (!user) return json({ error: 'Sign in first.' }, 401)
-        try {
-          return json(await serverSettings(user.id, new URL(req.url).searchParams.get('prefix') ?? ''))
-        } catch (e) {
-          return json({ error: e instanceof Error ? e.message : String(e) }, 404)
-        }
-      }),
-    },
-    // A sign-in the AI started with add_server: continue only for the same signed-in user.
-    '/connections/sign-in': {
-      GET: secure(async (req) => {
-        const url = new URL(req.url)
-        const user = await currentUser(req)
-        if (!user) return redirect('/login?' + new URLSearchParams({ next: url.pathname + url.search }))
-        const target = await signInRedirect(user.id, url.searchParams.get('state'))
-        return redirect(target ?? '/connections?status=expired')
-      }),
-    },
-    '/connections/callback': {
-      GET: secure(async (req) => {
-        const user = await currentUser(req)
-        if (!user) return redirect('/login')
-        const query = new URL(req.url).searchParams
-        if (query.get('error')) return redirect('/connections?status=cancelled')
-        try {
-          const prefix = await finishConnect(user.id, query.get('state'), query.get('code'), query.get('iss'))
-          return redirect('/connections?' + new URLSearchParams({ status: 'connected', prefix }))
-        } catch {
-          return redirect('/connections?status=failed')
-        }
-      }),
-    },
-    '/comparison': new Response('Not found', { status: 404 }),
-  },
+    baseURL,
+    port,
+  ),
   // Hot reload (Bun rebuilds the pages and reloads the browser) only for `bun run dev`.
   development: process.env.NODE_ENV === 'development' ? { hmr: true } : false,
   fetch: () => redirect('/'),
