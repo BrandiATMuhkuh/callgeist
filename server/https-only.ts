@@ -1,6 +1,7 @@
 // Every response: https only, and no framing by other sites.
 // - A request that reached us over plain http (Railway's edge says so in X-Forwarded-Proto) is
 //   sent to https. Railway's edge already does this; this keeps it true behind any proxy.
+//   A request to the bare domain (callgeist.com) is sent to the www address too.
 // - HSTS makes browsers use https by themselves from then on, even when someone types http://.
 // - frame-ancestors / X-Frame-Options: no other site can put our pages in a frame (clickjacking).
 // - Pages that run only Callgeist's own bundled code (login, consent…) also get a strict policy.
@@ -41,12 +42,16 @@ export function httpsOnly<R extends string>(
 ): Bun.Serve.Routes<undefined, R> {
   const { baseURL, port } = options
   const secure = baseURL.startsWith('https://')
+  // The bare domain (callgeist.com for www.callgeist.com) only redirects: logins, cookies and the
+  // AI clients' OAuth all belong to the one address in CALLGEIST_URL.
+  const home = new URL(baseURL).host
+  const bare = home.startsWith('www.') ? home.slice(4) : undefined
 
   const guard =
     (handler: Handler): Handler =>
     async (req, server) => {
-      if (secure && req.headers.get('x-forwarded-proto') === 'http') {
-        const url = new URL(req.url)
+      const url = new URL(req.url)
+      if ((secure && req.headers.get('x-forwarded-proto') === 'http') || url.host === bare) {
         return Response.redirect(new URL(url.pathname + url.search, baseURL).href, 301)
       }
       const response = await handler(req, server)
