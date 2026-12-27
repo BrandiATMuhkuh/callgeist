@@ -1,0 +1,97 @@
+/* Settings page: sections, AI client tabs, how-tos, keys and passkeys. */
+.setting {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 32px;
+  padding: 28px 0;
+  border-top: 1px solid var(--border);
+}
+.setting:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.setting h2 {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.setting > div:first-child p {
+  color: var(--muted);
+  margin-top: 4px;
+  font-size: 13px;
+}
+.tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  padding: 3px;
+  border-radius: var(--radius);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  margin: 16px 0 12px;
+}
+.tabs button {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: 500 13px var(--sans);
+  cursor: pointer;
+}
+.tabs button[aria-selected='true'] {
+  background: var(--raised);
+  color: var(--fg);
+}
+.howto {
+  color: var(--muted);
+}
+.howto ol {
+  margin: 0;
+  padding-left: 18px;
+}
+.howto li {
+  margin: 4px 0;
+}
+.installs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.tabs {
+  flex-wrap: wrap;
+}
+.passkey-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.row .main b.mono {
+  font-family: var(--mono);
+  font-weight: 500;
+  font-size: 13px;
+}
+.row.sub {
+  padding-left: 32px;
+  background: var(--subtle);
+}
+.signed-in .guest-only {
+  display: none;
+}
+.howto b {
+  color: var(--fg);
+  font-weight: 500;
+}
+.cmd,
+.howto pre {
+  margin: 0;
+  padding: 12px;
+  border-radius: var(--radius);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--fg);
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

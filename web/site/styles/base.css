@@ -1,0 +1,10 @@
+/* Page basics: hide the page until the script knows who is looking; the centred column. */
+body.loading main,
+body.loading .header {
+  visibility: hidden;
+}
+.wrap {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 24px;
+}

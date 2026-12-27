@@ -1,0 +1,76 @@
+/* Narrow screens: the last word on layout, so it stays after every other rule. */
+@media (max-width: 960px) {
+  .hero,
+  .split {
+    grid-template-columns: 1fr;
+  }
+  .hero {
+    gap: 40px;
+  }
+}
+@media (max-width: 800px) {
+  .cols,
+  .cols.two,
+  .rail,
+  .facts {
+    grid-template-columns: 1fr;
+  }
+  .rail > div {
+    padding: 22px 0 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  .flow {
+    gap: 28px;
+    padding: 20px 14px;
+  }
+  .setting {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .hero {
+    padding-top: 0;
+  }
+}
+@media (max-width: 640px) {
+  .wrap,
+  .page {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .nav a {
+    padding: 8px;
+  }
+  .shot .hide-sm {
+    display: none;
+  }
+  .flow {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+  .flow .side {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    gap: 8px;
+  }
+  .flow .side small {
+    grid-column: 1 / -1;
+    text-align: center;
+  }
+  .hero-band,
+  .proof,
+  .story,
+  .why {
+    padding-top: 56px;
+    padding-bottom: 56px;
+  }
+  .hero-band {
+    padding-top: 20px;
+  }
+  .hero h1 {
+    font-size: 40px;
+    margin-top: 12px;
+  }
+  .hero {
+    gap: 20px !important;
+  }
+}

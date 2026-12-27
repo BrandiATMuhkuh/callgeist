@@ -1,3 +1,4 @@
+// Forwards the resources and skills of the user's servers, under Callgeist's own URIs.
 import { SkillsClient, SKILLS_EXTENSION_ID } from '@modelcontextprotocol/client/ext/skills'
 import { z } from 'zod'
 import type { Client } from '@modelcontextprotocol/client'

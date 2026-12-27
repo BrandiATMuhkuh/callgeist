@@ -1,0 +1,190 @@
+/* Lists and rows, public servers to try, and the dialogs’ small print. */
+.list {
+  overflow: hidden;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--border);
+}
+.row:first-child {
+  border-top: 0;
+}
+.row .avatar {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius);
+  display: grid;
+  place-items: center;
+  background: var(--raised);
+  font-weight: 600;
+}
+.row .main {
+  flex: 1;
+  min-width: 0;
+}
+.row .main b {
+  font-weight: 600;
+}
+.row .main span {
+  display: block;
+  color: var(--faint);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.row.empty-row {
+  color: var(--muted);
+}
+
+.field {
+  margin-bottom: 14px;
+}
+.try {
+  margin-top: 40px;
+}
+.try .sec-head {
+  align-items: flex-end;
+}
+.try .sec-head p {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+.try-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: 12px;
+}
+.try-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--surface-radius, 12px);
+  min-width: 0;
+}
+.try-card .top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.try-card .top b {
+  font-weight: 600;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.try-card .ico {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+}
+.try-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  flex: 1;
+}
+.try-card .ask {
+  font-size: 12.5px;
+  color: var(--fg);
+  background: var(--subtle);
+  border-radius: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+  border: 0;
+  text-align: left;
+  font-family: inherit;
+  line-height: 1.45;
+}
+.try-card .ask::before {
+  content: 'Ask your AI: ';
+  color: var(--faint);
+}
+.try-card .ask:hover {
+  background: var(--raised);
+}
+.try-card.added {
+  border-color: #bfe0cc;
+}
+.badge.ok {
+  color: #2f8a5b;
+  background: #e8f5ee;
+  border-radius: 99px;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.try-quick {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+.try-quick b {
+  font-weight: 600;
+  font-size: 13px;
+}
+.try-quick p {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 2px 0 10px;
+}
+.try-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.try-chips button {
+  font: 500 12.5px var(--sans);
+  padding: 5px 10px;
+  border-radius: 99px;
+  border: 1px solid var(--border);
+  background: #fff;
+  cursor: pointer;
+  color: var(--fg);
+}
+.try-chips button:hover {
+  border-color: var(--accent-strong);
+  color: var(--accent);
+}
+.try-chips button[disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+.ask-ai {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+.ask-ai b {
+  font-weight: 600;
+  font-size: 13px;
+}
+.ask-ai p {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 2px 0 10px;
+}
+.field .hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--faint);
+}
+dialog details {
+  color: var(--muted);
+  font-size: 13px;
+}
+dialog summary {
+  cursor: pointer;
+}
+dialog code {
+  overflow-wrap: anywhere;
+}
