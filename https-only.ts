@@ -3,6 +3,7 @@
 //   sent to https. Railway's edge already does this; this keeps it true behind any proxy.
 // - HSTS makes browsers use https by themselves from then on, even when someone types http://.
 // - frame-ancestors / X-Frame-Options: no other site can put our pages in a frame (clickjacking).
+// - Pages that run only Callgeist's own bundled code (login, consent…) also get a strict policy.
 // Bun's HTML page routes take no headers, so those pages are served from an internal path
 // and passed through here.
 import type { HTMLBundle } from 'bun'
@@ -10,12 +11,37 @@ import type { HTMLBundle } from 'bun'
 type Handler = (req: Request, server: Bun.Server<undefined>) => Response | Promise<Response>
 type Routes = Record<string, unknown>
 
+export interface HttpsOptions {
+  baseURL: string
+  port: number
+  // Pages that get the strict policy. Not the main site pages: their MCP App frames (srcdoc)
+  // inherit the page's policy, and those apps run their own inline scripts.
+  strictPages: string[]
+  // Bun's dev server (hot reload) injects its own scripts, so the strict policy is off then.
+  development: boolean
+}
+
+// No script, style or connection from anywhere but Callgeist itself.
+const strictPolicy = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+].join('; ')
+
 export function httpsOnly<R extends string>(
   routes: Bun.Serve.Routes<undefined, R>,
-  baseURL: string,
-  port: number,
+  options: HttpsOptions,
 ): Bun.Serve.Routes<undefined, R> {
+  const { baseURL, port } = options
   const secure = baseURL.startsWith('https://')
+
   const guard =
     (handler: Handler): Handler =>
     async (req, server) => {
@@ -31,9 +57,10 @@ export function httpsOnly<R extends string>(
       headers.set('x-content-type-options', 'nosniff')
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
     }
+
   // An HTML page: Bun serves it at /_html/<path>; the public path fetches it from there.
   const page =
-    (internal: string): Handler =>
+    (internal: string, strict: boolean): Handler =>
     async (req) => {
       const headers = new Headers(req.headers)
       headers.delete('accept-encoding')
@@ -41,8 +68,10 @@ export function httpsOnly<R extends string>(
       const out = new Headers(response.headers)
       out.delete('content-encoding')
       out.delete('content-length')
+      if (strict && !options.development) out.set('content-security-policy', strictPolicy)
       return new Response(response.body, { status: response.status, headers: out })
     }
+
   const isPage = (value: unknown): value is HTMLBundle =>
     typeof value === 'object' && value !== null && 'index' in value
   const out: Routes = {}
@@ -50,7 +79,7 @@ export function httpsOnly<R extends string>(
     if (isPage(value)) {
       const internal = '/_html' + (path === '/' ? '/index' : path)
       out[internal] = value
-      out[path] = guard(page(internal))
+      out[path] = guard(page(internal, options.strictPages.includes(path)))
     } else if (typeof value === 'function') out[path] = guard(value as Handler)
     else if (value instanceof Response) out[path] = guard(() => value.clone())
     else if (typeof value === 'object' && value !== null)

@@ -66,9 +66,24 @@ function checkRemote(value: string | URL) {
 }
 // Rotating refresh tokens: share one refresh between parallel calls (see proxy-test).
 const refreshes = new Map<string, Promise<Response>>()
+// A connected server's answer is cut off past this size, so no server can make Callgeist
+// hold gigabytes in memory. MCP Apps' pages are a few hundred KB.
+const maxResponse = 16 * 1024 * 1024
+function capped(response: Response) {
+  if (!response.body) return response
+  let size = 0
+  const limit = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      size += chunk.length
+      if (size > maxResponse) controller.error(Error(`The server's answer is over ${maxResponse >> 20} MB.`))
+      else controller.enqueue(chunk)
+    },
+  })
+  return new Response(response.body.pipeThrough(limit), response)
+}
 function remoteFetch(input: string | URL | Request, init?: RequestInit) {
   checkRemote(typeof input === 'object' && 'url' in input ? input.url : input)
-  const send = () => safeFetch(input, init)
+  const send = () => safeFetch(input, init).then(capped)
   const body =
     init?.body instanceof URLSearchParams
       ? init.body
@@ -182,8 +197,11 @@ const rows = {
     VALUES (${state}, ${userId}, ${prefix}, ${url}, ${oauth}, ${redirect}, ${Date.now()})`,
   pendingGet: async (state: string): Promise<Pick<PendingRow, 'user_id' | 'redirect' | 'created_at'> | undefined> =>
     (await sql<PendingRow[]>`SELECT user_id, redirect, created_at FROM cg_pending_login WHERE state = ${state}`)[0],
-  pendingTake: async (state: string): Promise<PendingRow | undefined> =>
-    (await sql<PendingRow[]>`DELETE FROM cg_pending_login WHERE state = ${state} RETURNING *`)[0],
+  // Only the user who started the sign-in can use it up (someone else opening the link can't cancel it).
+  pendingTake: async (userId: string, state: string): Promise<PendingRow | undefined> =>
+    (
+      await sql<PendingRow[]>`DELETE FROM cg_pending_login WHERE state = ${state} AND user_id = ${userId} RETURNING *`
+    )[0],
   pendingExpire: async () => await sql`DELETE FROM cg_pending_login WHERE created_at < ${Date.now() - signInWindow}`,
 }
 
@@ -283,7 +301,7 @@ async function tryConnect(userId: string, prefix: string, url: string, login: Lo
 
 // OAuth redirect back from the downstream server.
 export async function finishConnect(userId: string, state: string | null, code: string | null, iss: string | null) {
-  const pending = await rows.pendingTake(String(state ?? ''))
+  const pending = await rows.pendingTake(userId, String(state ?? ''))
   if (!pending || pending.user_id !== userId || Date.now() - Number(pending.created_at) > signInWindow) {
     throw Error('Invalid or expired sign-in. Connect again.')
   }

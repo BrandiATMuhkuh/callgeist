@@ -73,6 +73,24 @@ for (const statement of [
   )`,
 ])
   await sql.unsafe(statement)
+// Every account keeps at least one way to log in (key, passkey or outside login like Google).
+// Checked by SQLite itself, so two removals at the same moment can't both pass, whichever path
+// they take (Settings, Better Auth's passkey and unlink endpoints). An account being merged or
+// deleted is listed in cg_leaving for that transaction and may lose all of them.
+const logins = (user: string) => `(SELECT count(*) FROM cg_account_key WHERE user_id = ${user})
+  + (SELECT count(*) FROM passkey WHERE userId = ${user})
+  + (SELECT count(*) FROM account WHERE userId = ${user} AND providerId != 'credential')`
+const keepLogin = (name: string, table: string, user: string, only = '') => `
+  CREATE TRIGGER IF NOT EXISTS ${name} BEFORE DELETE ON ${table}
+  WHEN ${only} ${logins(user)} <= 1 AND NOT EXISTS (SELECT 1 FROM cg_leaving WHERE user_id = ${user})
+  BEGIN SELECT RAISE(ABORT, 'This is your last way to log in.'); END`
+export async function keepLastLogin() {
+  await sql.unsafe('CREATE TABLE IF NOT EXISTS cg_leaving (user_id TEXT PRIMARY KEY)')
+  await sql.unsafe(keepLogin('cg_keep_login_key', 'cg_account_key', 'OLD.user_id'))
+  await sql.unsafe(keepLogin('cg_keep_login_passkey', 'passkey', 'OLD.userId'))
+  await sql.unsafe(keepLogin('cg_keep_login_account', 'account', 'OLD.userId', "OLD.providerId != 'credential' AND"))
+}
+
 // Added later: where the browser goes to sign in to a server the AI added (add_server).
 await sql.unsafe('ALTER TABLE cg_pending_login ADD COLUMN redirect TEXT').catch(() => {})
 

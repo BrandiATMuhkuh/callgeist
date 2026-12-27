@@ -4,8 +4,10 @@ const $ = (selector: string) => document.querySelector<HTMLElement>(selector)!
 const query = location.search.slice(1)
 const response = await fetch('/consent/info?' + query)
 if (response.status === 401) location.replace('/login?' + query)
-const { name }: { name: string } = await response.json()
+const { name, site }: { name: string; site: string | null } = await response.json()
 $('#name').textContent = name
+// The name is the client's own choice; the site is where it really is.
+$('#site').textContent = site ? 'from ' + site : 'from an unknown site'
 $('#initial').textContent = name.charAt(0).toUpperCase()
 $('#view').hidden = false
 

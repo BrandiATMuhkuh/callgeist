@@ -35,7 +35,7 @@ import {
   serverSettings,
   signInRedirect,
 } from './downstream.ts'
-import { sql, storage } from './db.ts'
+import { sql, storage, keepLastLogin } from './db.ts'
 import { safeFetch } from './safe-fetch.ts'
 import { publicRoutes, markdownFor, wantsMarkdown, markdownLink, installLinks } from './public.ts'
 import home from './host.html'
@@ -47,6 +47,7 @@ import { publicServers } from './public-servers.ts'
 
 await (await getMigrations(auth.options)).runMigrations()
 await migrateKeys()
+await keepLastLogin()
 
 const origin = new URL(baseURL).origin
 const json = (body: unknown, status = 200) => Response.json(body, { status })
@@ -82,10 +83,24 @@ const signedInPost = (handler: (req: Request, userId: string) => Promise<Respons
   })
 
 // /mcp: Better Auth verifies the access token, then a fresh server is built for that user.
+// Access tokens are signed JWTs checked without the database, so they would outlive a removed
+// client or a deleted account until they expire. The user's consent for that client is checked
+// too: removing the client (Settings) or the account ends its access at once.
 const protectedMcp = requireMcpAuth(
   auth,
-  (request, claims) =>
-    mcpHandler.fetch(request, {
+  async (request, claims) => {
+    const clientId = String(claims.azp ?? claims.client_id ?? '')
+    const [allowed] =
+      await sql`SELECT 1 FROM oauthConsent WHERE userId = ${String(claims.sub)} AND clientId = ${clientId} LIMIT 1`
+    if (!allowed)
+      return new Response('Access was removed. Connect again.', {
+        status: 401,
+        headers: {
+          'www-authenticate': `Bearer error="invalid_token", resource_metadata="${baseURL}/.well-known/oauth-protected-resource/mcp"`,
+          'access-control-expose-headers': 'WWW-Authenticate',
+        },
+      })
+    return mcpHandler.fetch(request, {
       authInfo: {
         token: '',
         clientId: String(claims.azp ?? claims.client_id ?? ''),
@@ -94,7 +109,8 @@ const protectedMcp = requireMcpAuth(
           .filter(Boolean),
         extra: { userId: claims.sub },
       },
-    }),
+    })
+  },
   { resource },
 )
 
@@ -129,6 +145,21 @@ async function withUserClient<T>(userId: string, use: (client: Client) => Promis
   } finally {
     await client.close()
   }
+}
+
+// Where an AI client really comes from, for the consent page: anyone can register a client
+// named "Claude", but not one at claude.ai. A CIMD client_id is the client's own HTTPS URL;
+// otherwise the redirect_uri, which Better Auth checked against the client and signed into the query.
+function clientSite(query: URLSearchParams) {
+  for (const value of [query.get('client_id'), query.get('redirect_uri')])
+    try {
+      const url = new URL(value ?? '')
+      if (url.protocol === 'https:' || url.protocol === 'http:') return url.host
+      if (url.protocol) return url.protocol.slice(0, -1) + ' app' // e.g. cursor:// → "cursor app"
+    } catch {
+      /* not a URL: try the next */
+    }
+  return null
 }
 
 // Sign in by forwarding to Better Auth's account-key endpoint (auth.ts), so cookies, rate
@@ -486,7 +517,7 @@ Bun.serve({
       },
       '/account/clients/remove': {
         POST: accountRoute(async ({ id }, user) => {
-          // Without consent and refresh tokens the client has to ask again; its current access token runs out within the hour.
+          // Without consent its access token stops working at once (/mcp checks it); it has to ask again.
           await sql`DELETE FROM oauthConsent WHERE userId = ${user.id} AND clientId = ${String(id)}`
           await sql`DELETE FROM oauthRefreshToken WHERE userId = ${user.id} AND clientId = ${String(id)}`
           await sql`DELETE FROM oauthAccessToken WHERE userId = ${user.id} AND clientId = ${String(id)}`
@@ -502,10 +533,17 @@ Bun.serve({
         }),
       },
       '/account/keys/remove': {
-        POST: accountRoute(async ({ id }, user) => {
-          if ((await loginCount(user.id)) <= 1)
-            return json({ error: 'This is your last way to log in. Add a passkey or another key first.' }, 400)
-          await sql`DELETE FROM cg_account_key WHERE id = ${String(id)} AND user_id = ${user.id}`
+        POST: accountRoute(async ({ id }, user, req) => {
+          const last = { error: 'This is your last way to log in. Add a passkey or another key first.' }
+          if ((await loginCount(user.id)) <= 1) return json(last, 400)
+          // The database refuses to remove the last login (db.ts), even when two removals race.
+          const removed = await sql`DELETE FROM cg_account_key WHERE id = ${String(id)} AND user_id = ${user.id}`
+            .then(() => true)
+            .catch(() => false)
+          if (!removed) return json(last, 400)
+          // Whoever logged in with that key (say it leaked) is logged out; this browser stays in.
+          const current = await auth.api.getSession({ headers: req.headers })
+          await sql`DELETE FROM session WHERE userId = ${user.id} AND id != ${current?.session.id ?? ''}`
           return json({})
         }),
       },
@@ -545,11 +583,13 @@ Bun.serve({
             // Its Google login comes along, unless this account already has one.
             await tx`UPDATE account SET userId = ${user.id} WHERE userId = ${other} AND providerId != 'credential'
             AND providerId NOT IN (SELECT providerId FROM account WHERE userId = ${user.id})`
+            await tx`INSERT OR IGNORE INTO cg_leaving (user_id) VALUES (${other})` // may lose its last login
             for (const table of ['cg_pending_login', 'cg_account_key'])
               await tx.unsafe(`DELETE FROM ${table} WHERE user_id = ?`, [other])
             for (const table of ['oauthConsent', 'oauthRefreshToken', 'oauthAccessToken', 'session', 'account'])
               await tx.unsafe(`DELETE FROM "${table}" WHERE userId = ?`, [other])
             await tx`DELETE FROM "user" WHERE id = ${other}`
+            await tx`DELETE FROM cg_leaving WHERE user_id = ${other}`
             return { servers: servers.length, apps: Number(apps), passkeys: Number(passkeys) }
           })
           return json({ ...moved, renamed })
@@ -559,18 +599,23 @@ Bun.serve({
         POST: accountRoute(async ({ account }, user) => {
           if (String(account ?? '').trim() !== user.email.split('@')[0])
             return json({ error: 'That is not your account ID.' }, 400)
-          for (const table of ['cg_connection', 'cg_pending_login', 'cg_app', 'cg_account_key'])
-            await sql.unsafe(`DELETE FROM ${table} WHERE user_id = ?`, [user.id])
-          for (const table of [
-            'oauthConsent',
-            'oauthRefreshToken',
-            'oauthAccessToken',
-            'session',
-            'account',
-            'passkey',
-          ])
-            await sql.unsafe(`DELETE FROM "${table}" WHERE userId = ?`, [user.id])
-          await sql`DELETE FROM "user" WHERE id = ${user.id}`
+          // All or nothing; listed in cg_leaving so its last login may go too.
+          await sql.begin(async (tx) => {
+            await tx`INSERT OR IGNORE INTO cg_leaving (user_id) VALUES (${user.id})`
+            for (const table of ['cg_connection', 'cg_pending_login', 'cg_app', 'cg_account_key'])
+              await tx.unsafe(`DELETE FROM ${table} WHERE user_id = ?`, [user.id])
+            for (const table of [
+              'oauthConsent',
+              'oauthRefreshToken',
+              'oauthAccessToken',
+              'session',
+              'account',
+              'passkey',
+            ])
+              await tx.unsafe(`DELETE FROM "${table}" WHERE userId = ?`, [user.id])
+            await tx`DELETE FROM "user" WHERE id = ${user.id}`
+            await tx`DELETE FROM cg_leaving WHERE user_id = ${user.id}`
+          })
           return json({})
         }),
       },
@@ -583,7 +628,7 @@ Bun.serve({
                 .getOAuthClientPublic({ query: { client_id: clientId }, headers: req.headers })
                 .catch(() => null)
             : null
-          return json({ name: client?.client_name ?? 'An AI app' })
+          return json({ name: client?.client_name ?? 'An AI app', site: clientSite(new URL(req.url).searchParams) })
         }),
       },
 
@@ -714,8 +759,12 @@ Bun.serve({
       },
       '/comparison': new Response('Not found', { status: 404 }),
     },
-    baseURL,
-    port,
+    {
+      baseURL,
+      port,
+      strictPages: ['/login', '/consent', '/developer', '/_page/docs'],
+      development: process.env.NODE_ENV === 'development',
+    },
   ),
   // Hot reload (Bun rebuilds the pages and reloads the browser) only for `bun run dev`.
   development: process.env.NODE_ENV === 'development' ? { hmr: true } : false,

@@ -14,6 +14,12 @@
   font-size: 24px;
   text-align: center;
 }
+.panel .site {
+  font: 13px/1.4 var(--mono);
+  text-align: center;
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
 .panel .intro {
   color: var(--muted);
   text-align: center;

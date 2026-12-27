@@ -66,6 +66,13 @@ async function renderCustom(id: string) {
       }
     },
   }
+  // The viewer allows what every connected server's app declares (_meta.ui.csp). A saved app
+  // gets no network of its own on top: it reaches tools only through window.callgeist, so it
+  // can't send tool results anywhere. A policy added later only ever narrows the page's policy.
+  const lock = document.createElement('meta')
+  lock.httpEquiv = 'Content-Security-Policy'
+  lock.content = "connect-src 'none'; frame-src 'none'; form-action 'none'"
+  document.head.prepend(lock)
   const doc = new DOMParser().parseFromString(html, 'text/html')
   for (const node of document.head.querySelectorAll('style:not([data-base])')) node.remove()
   for (const node of doc.head.querySelectorAll('style')) document.head.append(node)
