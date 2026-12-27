@@ -11,7 +11,7 @@ import { createAuthEndpoint, createAuthMiddleware, getSessionFromCtx, APIError }
 import { setSessionCookie } from 'better-auth/cookies'
 import type { BetterAuthPlugin } from 'better-auth'
 import { z } from 'zod'
-import { authDatabase } from './db.ts'
+import { authDatabase } from '../db.ts'
 import { emailFor, loginCount, newAccountId, verifyKey } from './keys.ts'
 
 export const baseURL = process.env.CALLGEIST_URL ?? 'http://localhost:4400'

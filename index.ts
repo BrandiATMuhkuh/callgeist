@@ -7,12 +7,12 @@
 //
 // Account-key login, OAuth for MCP clients (DCR and CIMD), the explorer page,
 // connections to other MCP servers, and the stateless /mcp endpoint.
-import { iconSignature } from './icon-link.ts'
-import { httpsOnly } from './https-only.ts'
+import { iconSignature } from './server/icon-link.ts'
+import { httpsOnly } from './server/https-only.ts'
 import { requireMcpAuth } from '@better-auth/mcp'
 import { getMigrations } from 'better-auth/db/migration'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
-import { auth, baseURL, providers, resource } from './auth.ts'
+import { auth, baseURL, providers, resource } from './server/auth/auth.ts'
 import {
   addKey,
   emailFor,
@@ -24,8 +24,8 @@ import {
   newAccountId,
   parseKey,
   verifyKey,
-} from './keys.ts'
-import { mcpHandler } from './mcp.ts'
+} from './server/auth/keys.ts'
+import { mcpHandler } from './server/mcp/mcp.ts'
 import {
   connect,
   editServer,
@@ -34,16 +34,16 @@ import {
   refreshTools,
   serverSettings,
   signInRedirect,
-} from './downstream.ts'
-import { sql, storage, keepLastLogin } from './db.ts'
-import { safeFetch } from './safe-fetch.ts'
-import { publicRoutes, markdownFor, wantsMarkdown, markdownLink, installLinks } from './public.ts'
-import home from './host.html'
-import developer from './developer.html'
-import login from './login.html'
-import consent from './consent.html'
-import docsPage from './docs.html'
-import { publicServers } from './public-servers.ts'
+} from './server/servers/downstream.ts'
+import { sql, storage, keepLastLogin } from './server/db.ts'
+import { safeFetch } from './server/safe-fetch.ts'
+import { publicRoutes, markdownFor, wantsMarkdown, markdownLink, installLinks } from './server/public.ts'
+import home from './web/site/host.html'
+import developer from './web/developer/developer.html'
+import login from './web/login/login.html'
+import consent from './web/consent/consent.html'
+import docsPage from './web/docs/docs.html'
+import { publicServers } from './shared/public-servers.ts'
 
 await (await getMigrations(auth.options)).runMigrations()
 await migrateKeys()
@@ -423,17 +423,17 @@ Bun.serve({
       // Pages (Bun bundles each HTML file with its scripts and styles). They hold no
       // user data; they load everything from the signed-in JSON routes below.
       // Icons for browsers, favicon services and MCP clients (the server info lists them).
-      '/favicon.ico': new Response(await Bun.file(import.meta.dir + '/favicon.ico').bytes(), {
+      '/favicon.ico': new Response(await Bun.file(import.meta.dir + '/assets/favicon.ico').bytes(), {
         headers: { 'content-type': 'image/x-icon', 'cache-control': 'public, max-age=86400' },
       }),
-      '/apple-touch-icon.png': new Response(await Bun.file(import.meta.dir + '/icons/icon-180.png').bytes(), {
+      '/apple-touch-icon.png': new Response(await Bun.file(import.meta.dir + '/assets/icons/icon-180.png').bytes(), {
         headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' },
       }),
       // Brand logos (CC0, see brand/LICENSE.md) at fixed paths, for scripts that build the signed-in pages.
       '/brand/:file': (req) => {
         const file = req.params.file
         if (!/^[a-z-]+\.svg$/.test(file)) return new Response('Not found', { status: 404 })
-        const svg = Bun.file(import.meta.dir + '/brand/' + file)
+        const svg = Bun.file(import.meta.dir + '/assets/brand/' + file)
         return svg.size
           ? new Response(svg, {
               headers: { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=86400' },
@@ -443,7 +443,7 @@ Bun.serve({
       '/icons/:file': (req) => {
         const file = req.params.file
         if (!/^icon-(32|180|512)\.png$/.test(file)) return new Response('Not found', { status: 404 })
-        return new Response(Bun.file(import.meta.dir + '/icons/' + file), {
+        return new Response(Bun.file(import.meta.dir + '/assets/icons/' + file), {
           headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' },
         })
       },

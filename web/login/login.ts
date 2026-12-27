@@ -1,6 +1,6 @@
 // Log in with an account key, or create an account. When an AI client (Claude, Codex…)
 // sent the user here, its OAuth query is passed on so the sign-in continues to consent.
-import { passkeysWork, logInWithPasskey, addPasskey } from './passkeys.ts'
+import { passkeysWork, logInWithPasskey, addPasskey } from '../shared/passkeys.ts'
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector(selector) as T
 const params = new URLSearchParams(location.search)
 const creating = params.has('new')

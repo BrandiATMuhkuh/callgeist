@@ -2,7 +2,7 @@
 // revoked on its own. The account part names the user, the secret is checked against
 // the hashes in cg_account_key (Bun.password, argon2id). The first letters of the secret
 // are kept in the clear so Settings can tell keys apart.
-import { sql, randomText } from './db.ts'
+import { sql, randomText } from '../db.ts'
 
 const keyPattern = /^cg_([a-z0-9]{12})_([A-Za-z0-9_-]{43})$/
 export const keyLimit = 20

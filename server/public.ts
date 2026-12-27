@@ -4,7 +4,7 @@
 // /.well-known/agent-skills/index.json and served over MCP as skill://callgeist),
 // the MCP server card (/mcp/server-card), llms.txt and robots.txt.
 // One source: the Markdown files in ./docs, with {{BASE}} etc. filled in.
-import { baseURL, resource } from './auth.ts'
+import { baseURL, resource } from './auth/auth.ts'
 
 const base64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64')
 const vscodeLink =
@@ -35,7 +35,7 @@ const fill = (text: string) =>
     .replaceAll('{{VSCODE}}', installLinks.vscode)
     .replaceAll('{{LMSTUDIO}}', installLinks.lmstudio)
     .replaceAll('{{GOOSE}}', installLinks.goose)
-const read = async (path: string) => fill(await Bun.file(new URL('./docs/' + path, import.meta.url)).text())
+const read = async (path: string) => fill(await Bun.file(new URL('../docs/' + path, import.meta.url)).text())
 
 export const pages = { index: await read('index.md'), docs: await read('docs.md') }
 const docsHtml = Bun.markdown.html(pages.docs)

@@ -9,9 +9,9 @@ import type {
   StoredOAuthTokens,
   Tool,
 } from '@modelcontextprotocol/client'
-import { sql, seal, open, randomText } from './db.ts'
-import { baseURL } from './auth.ts'
-import { safeFetch, allowLoopback } from './safe-fetch.ts'
+import { sql, seal, open, randomText } from '../db.ts'
+import { baseURL } from '../auth/auth.ts'
+import { safeFetch, allowLoopback } from '../safe-fetch.ts'
 
 const info = { name: 'callgeist', version: '0.1.0' }
 const callback = baseURL + '/connections/callback'

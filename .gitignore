@@ -5,5 +5,5 @@ data/
 !.env.example
 .DS_Store
 *.png
-!icons/*.png
+!assets/icons/*.png
 *.sqlite*

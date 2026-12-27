@@ -2,7 +2,7 @@
 // signed-in user. Clients get a fixed tool set (search_tools, call_tool, server setup, apps)
 // that reaches every tool of the user's connected servers; the explorer page
 // additionally lists the proxied tools themselves.
-import { iconLink } from './icon-link.ts'
+import { iconLink } from '../icon-link.ts'
 import {
   Server,
   createMcpHandler,
@@ -13,10 +13,10 @@ import {
 import type { CallToolResult, ClientCapabilities, ServerContext, Tool } from '@modelcontextprotocol/server'
 import type { Client } from '@modelcontextprotocol/client'
 import { z } from 'zod'
-import { sql } from './db.ts'
-import { listConnections, callTool, openClients, connect, disconnect, editServer } from './downstream.ts'
-import { baseURL } from './auth.ts'
-import { skill, skillFile } from './public.ts'
+import { sql } from '../db.ts'
+import { listConnections, callTool, openClients, connect, disconnect, editServer } from '../servers/downstream.ts'
+import { baseURL } from '../auth/auth.ts'
+import { skill, skillFile } from '../public.ts'
 import { registerResources, extensions, wrap } from './resources.ts'
 
 // Clients that show an icon for the server (connector lists) read it from here.
@@ -66,10 +66,10 @@ function bundle(htmlFile: string, scriptFile: string) {
     )
   return page
 }
-const viewer = () => bundle('./app.html', './app-view.ts')
+const viewer = () => bundle('../../web/apps/app.html', '../../web/apps/app-view.ts')
 // The Servers app (list, add, sign in, remove) shown with list_servers and add_server.
 const serversUri = 'ui://callgeist/servers.html'
-const servers = () => bundle('./servers.html', './servers-view.ts')
+const servers = () => bundle('../../web/apps/servers.html', '../../web/apps/servers-view.ts')
 const appId = z.uuid()
 const title = z.string().trim().min(1).max(100)
 const panel = z.strictObject({

@@ -3,11 +3,11 @@
 import { AppBridge, PostMessageTransport } from '@modelcontextprotocol/ext-apps/app-bridge'
 import type { McpUiHostStyles } from '@modelcontextprotocol/ext-apps'
 import type { CallToolRequestParams, CallToolResult, TextContent } from '@modelcontextprotocol/client'
-import { hostTheme, hostStyles } from './host-style.ts'
+import { hostTheme, hostStyles } from '../shared/host-style.ts'
 import { wire } from './landing.ts'
-import { passkeysWork, addPasskey, deletePasskey } from './passkeys.ts'
-import { publicServers } from './public-servers.ts'
-import { phoneMenu } from './menu.ts'
+import { passkeysWork, addPasskey, deletePasskey } from '../shared/passkeys.ts'
+import { publicServers } from '../../shared/public-servers.ts'
+import { phoneMenu } from '../shared/menu.ts'
 
 phoneMenu()
 
