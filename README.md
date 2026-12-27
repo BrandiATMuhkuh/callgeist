@@ -19,14 +19,20 @@ bun run dev        # http://localhost:4400, reloads on change
 
 Open http://localhost:4400, create an account, and add `http://localhost:4400/mcp` to your MCP client (Claude Code, Codex, Cursor, …). ChatGPT needs a public HTTPS address; see [Deploy](#deploy).
 
-For production, either run the source with `NODE_ENV=production bun index.ts`, or build one executable and run that:
+### One executable
+
+Build Callgeist into a single file and run it anywhere, without Bun or `node_modules` on the server:
 
 ```sh
+git clone https://github.com/BrandiATMuhkuh/callgeist && cd callgeist
+bun install
 bun run build      # dist/callgeist: Bun's ahead-of-time compiler, pages and assets embedded
-bun run start      # ./dist/callgeist
+./dist/callgeist   # http://localhost:4400; the database and secret go to ./data
 ```
 
-The executable starts without a JIT and needs about a third of the memory. Build it on the platform it runs on (`bun compile` doesn't cross-compile).
+No Bun installed? `npx bun install` and `npx bun run build` do the same.
+
+The executable starts without a JIT and needs about a third of the memory of `bun index.ts`. It contains no settings or secrets: those come from the environment (or a `.env` next to it) when it starts. Build it on the system it runs on, since `bun compile` doesn't cross-compile (for a Linux server, build on Linux or in a container).
 
 ## Configuration
 
