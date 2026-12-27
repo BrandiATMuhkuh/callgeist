@@ -37,12 +37,23 @@ bun check        # type check, must pass
 bun lint
 bun fmt          # format (settings in bunfig.toml)
 bun test
+bun run build    # dist/callgeist, one executable (bun compile); Railway runs this
 bun run deploy   # callgeist.com only: smoke test, Railway, live check
 ```
 
 `--hot` doesn't pick up changes to `.md` files or top-level awaits: restart the dev server.
 
 Don't add a `check` script to `package.json`: it would shadow `bun check`.
+
+## Layout
+
+Small files, one purpose each, named for what they do. **No barrel files**: no file that only re-exports, no `index.ts` inside a folder. Import from the file that defines the thing.
+
+- `index.ts`: start-up only. Routes live in `server/routes/*.ts`, each exporting a route table.
+- `server/`: everything that runs on the server (`auth/`, `http/`, `mcp/`, `servers/`, `routes/`, `icons/`).
+- `web/`: one folder per page (`.html` with its `.ts` and `.css`); `web/shared/` for what pages share; `web/apps/` for the MCP App pages shown inside AI clients (bundled into one inline page each, see `server/mcp/app-pages.ts`).
+- `shared/`: code used by both the server and the web UI.
+- `assets/`, `docs/`: files the server reads. The executable embeds them (`scripts/build.ts`), so read them by a path relative to `import.meta.url`/`import.meta.dir`.
 
 ## Project rules
 
@@ -52,7 +63,7 @@ Don't add a `check` script to `package.json`: it would shadow `bun check`.
 - **Apps are made by AI:** no manual "create app" UI.
 - **UI style:** warm, light look: ivory background, clay accent `#c15f3c`, Newsreader for headings, Geist for text. No dark theme. Plain HTML, CSS and TypeScript, no UI framework.
 - **Secrets:** never commit secrets, `.env` files or `data/`. `BETTER_AUTH_SECRET` also encrypts stored tokens; losing it loses every connection.
-- **Safety:** reach user-supplied URLs only through `safe-fetch.ts` (public addresses only).
+- **Safety:** reach user-supplied URLs only through `server/safe-fetch.ts` (public addresses only).
 
 ## Code style
 

@@ -3,8 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "bun index.ts",
     "dev": "NODE_ENV=development bun --hot index.ts",
+    "build": "bun scripts/build.ts",
+    "start": "./dist/callgeist",
     "deploy": "./deploy.sh"
   },
   "dependencies": {

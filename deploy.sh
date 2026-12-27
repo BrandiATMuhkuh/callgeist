@@ -17,9 +17,12 @@ bun check >/dev/null || { bun check; fail "type check"; }
 bun lint >/dev/null || { bun lint; fail "lint"; }
 bun fmt --check >/dev/null || fail "unformatted files: run bun fmt"
 
-echo "2/4 Production-mode smoke test (fresh database)"
+echo "2/4 Build the executable and smoke test it (fresh database, run from outside the repo)"
+# Railway builds the same on Linux; here it shows that every page and file is in the executable.
+bun run build >/dev/null || { bun run build; fail "build"; }
 TMP=$(mktemp -d)
-NODE_ENV=production PORT=$PORT CALLGEIST_URL=http://localhost:$PORT CALLGEIST_DATA=$TMP bun index.ts >"$TMP/log" 2>&1 &
+cp dist/callgeist "$TMP/callgeist"
+(cd "$TMP" && NODE_ENV=production PORT=$PORT CALLGEIST_URL=http://localhost:$PORT CALLGEIST_DATA=$TMP/data exec ./callgeist >"$TMP/log" 2>&1) &
 PID=$!
 trap 'kill $PID 2>/dev/null || true; rm -rf "$TMP"' EXIT
 for _ in $(seq 1 40); do curl -sf "http://localhost:$PORT/healthz" >/dev/null && break; kill -0 $PID 2>/dev/null || { cat "$TMP/log"; fail "server exited"; }; sleep 0.5; done
@@ -28,7 +31,7 @@ check() { # path expected-status [curl args]
 }
 base=http://localhost:$PORT
 check $base/healthz 200
-for p in / /login /consent /developer /settings /apps /favicon.ico /icons/icon-512.png; do check $base$p 200; done
+for p in / /docs /index.md /login /consent /developer /settings /apps /favicon.ico /icons/icon-512.png /brand/claude.svg; do check $base$p 200; done
 check $base/mcp 401 -X POST -H 'content-type: application/json' -d '{}'
 check $base/mcp 302 -H 'accept: text/html'
 check $base/.well-known/oauth-protected-resource/mcp 200

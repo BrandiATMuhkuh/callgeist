@@ -19,7 +19,14 @@ bun run dev        # http://localhost:4400, reloads on change
 
 Open http://localhost:4400, create an account, and add `http://localhost:4400/mcp` to your MCP client (Claude Code, Codex, Cursor, …). ChatGPT needs a public HTTPS address; see [Deploy](#deploy).
 
-For production: `bun run start` (or `bun index.ts`) with `NODE_ENV=production`.
+For production, either run the source with `NODE_ENV=production bun index.ts`, or build one executable and run that:
+
+```sh
+bun run build      # dist/callgeist: Bun's ahead-of-time compiler, pages and assets embedded
+bun run start      # ./dist/callgeist
+```
+
+The executable starts without a JIT and needs about a third of the memory. Build it on the platform it runs on (`bun compile` doesn't cross-compile).
 
 ## Configuration
 
@@ -42,18 +49,24 @@ Everything lives in one SQLite file. Back up `CALLGEIST_DATA` and you have backe
 
 - **One MCP endpoint, a fixed tool set.** `/mcp` offers search, call and app tools; the tools of the servers you connected are found with search and run through call, so your AI's context stays small.
 - **Login.** An account is a random account key (`cg_…`) or a passkey. No email, no password. [Better Auth](https://better-auth.com) is the OAuth 2.1 authorization server for AI clients (client ID metadata documents first, dynamic registration as a fallback).
-- **Your servers.** Callgeist connects to remote MCP servers over HTTPS on your behalf and keeps their tokens encrypted with `BETTER_AUTH_SECRET`. Only public internet addresses are reachable (`safe-fetch.ts`).
+- **Your servers.** Callgeist connects to remote MCP servers over HTTPS on your behalf and keeps their tokens encrypted with `BETTER_AUTH_SECRET`. Only public internet addresses are reachable (`server/safe-fetch.ts`).
 - **Apps.** MCP Apps (`@modelcontextprotocol/ext-apps`) that your AI makes are stored per account and shown in the web UI.
 
-| File                             |                                                                 |
-| -------------------------------- | --------------------------------------------------------------- |
-| `index.ts`                       | HTTP server, routes, `/mcp`                                     |
-| `auth.ts`, `passkeys.ts`         | Better Auth setup, account keys, passkeys                       |
-| `mcp.ts`                         | Callgeist's own MCP tools                                       |
-| `downstream.ts`, `safe-fetch.ts` | Connecting to your MCP servers                                  |
-| `db.ts`                          | SQLite schema, encryption                                       |
-| `*.html`, `*.ts`, `theme.css`    | Web UI (Bun bundles the HTML and its TypeScript, no build step) |
-| `docs/`                          | The docs served at `/docs` and the Callgeist skill              |
+| Folder            |                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------ |
+| `index.ts`        | Start-up: database, `Bun.serve` with every route, self-check                         |
+| `server/routes/`  | The HTTP routes, one file per area (account, connections, `/mcp`, pages, icons…)     |
+| `server/http/`    | Response helpers, origin and session guards, request log                             |
+| `server/auth/`    | Better Auth setup and account keys                                                   |
+| `server/mcp/`     | Callgeist's own MCP server: the tools (`tools/`), apps, MCP App pages                |
+| `server/servers/` | Connecting to your MCP servers: sign-in, stored connections, calls                   |
+| `server/`         | `db.ts` (SQLite schema, encryption), `safe-fetch.ts` (public addresses only)         |
+| `web/`            | Web UI, one folder per page (Bun bundles each HTML file with its TypeScript and CSS) |
+| `web/apps/`       | Callgeist's MCP App pages, shown inside AI clients                                   |
+| `shared/`         | Code both the server and the web UI use                                              |
+| `assets/`         | Icons, logos, favicon                                                                |
+| `docs/`           | The docs served at `/docs` and the Callgeist skill                                   |
+| `scripts/`        | `build.ts`: the single executable                                                    |
 
 ## Deploy
 

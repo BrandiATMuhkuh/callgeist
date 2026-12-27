@@ -4,40 +4,15 @@ import { baseURL } from '../auth/auth.ts'
 import { openClients } from '../servers/clients.ts'
 import { uiOf, type Session } from './connections.ts'
 import type { LocalEntry } from './resources.ts'
+import { appPage } from './app-pages.ts'
 
 export const viewerUri = 'ui://callgeist/apps.html'
 const viewerMime = 'text/html;profile=mcp-app'
 // The Servers app (list, add, sign in, remove) shown with list_servers and add_server.
 export const serversUri = 'ui://callgeist/servers.html'
 
-// Each MCP App is one HTML file with its script bundled inline (iife, so its names
-// can't clash with an app's own scripts). Built once per process.
-const bundles = new Map<string, Promise<string>>()
-function bundle(htmlFile: string, scriptFile: string) {
-  let page = bundles.get(htmlFile)
-  if (!page)
-    bundles.set(
-      htmlFile,
-      (page = (async () => {
-        const built = await Bun.build({
-          entrypoints: [new URL(scriptFile, import.meta.url).pathname],
-          target: 'browser',
-          format: 'iife',
-          minify: true,
-        })
-        if (!built.success) throw Error('Could not bundle ' + scriptFile + ': ' + built.logs.join('\n'))
-        return (
-          (await Bun.file(new URL(htmlFile, import.meta.url)).text()) +
-          '<script>' +
-          (await built.outputs[0].text()) +
-          '</script>'
-        )
-      })()),
-    )
-  return page
-}
-const viewer = () => bundle('../../web/apps/app.html', '../../web/apps/app-view.ts')
-const servers = () => bundle('../../web/apps/servers.html', '../../web/apps/servers-view.ts')
+const viewer = () => appPage('app')
+const servers = () => appPage('servers')
 
 // A domain a server may add to the viewer's CSP: https://host[:port], with an optional *. subdomain
 // wildcard. Nothing else, so a server can't widen the policy with * or inject directives.
