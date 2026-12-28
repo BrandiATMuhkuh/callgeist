@@ -11,6 +11,10 @@ export const staticRoutes = routes({
   '/apple-touch-icon.png': new Response(await Bun.file(assets + 'icons/icon-180.png').bytes(), {
     headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' },
   }),
+  // The link-preview image (Open Graph) at a fixed URL, since previews need an absolute, unhashed address.
+  '/og.jpg': new Response(await Bun.file(assets + 'social/og.jpg').bytes(), {
+    headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400' },
+  }),
   // Brand logos (CC0, see brand/LICENSE.md) at fixed paths, for scripts that build the signed-in pages.
   '/brand/:file': (req) => {
     const file = req.params.file
