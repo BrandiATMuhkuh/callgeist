@@ -67,6 +67,7 @@ export function wire(flow: HTMLElement | null) {
 }
 wire(document.getElementById('flow'))
 import './stream.ts'
+import './intro-video.ts'
 
 const reveal = new IntersectionObserver(
   (entries) => {
