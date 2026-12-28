@@ -20,17 +20,8 @@ export default defineRailway(() => {
     volumeMounts: { '/data': serverVolume6AV8 },
   })
 
-  // callgeist.com only redirects to www (redirect/server.ts). A service of its own because the
-  // plan allows one custom domain per service. Deploy: railway up redirect --path-as-root --service redirect
-  const redirect = service('redirect', {
-    build: { buildEnvironment: 'V3', builder: 'RAILPACK' },
-    healthcheck: '/healthz',
-    replicas: { 'europe-west4-drams3a': 1 },
-    domains: [{ domain: 'callgeist.com', port: 8080 }],
-  })
-
   return project('callgeist', {
     variables: { managed: false },
-    resources: [server, redirect, serverVolume6AV8],
+    resources: [server, serverVolume6AV8],
   })
 })

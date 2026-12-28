@@ -78,7 +78,7 @@ Everything lives in one SQLite file. Back up `CALLGEIST_DATA` and you have backe
 
 Any host that runs Bun and keeps a disk works. Set `CALLGEIST_URL` to the public HTTPS address and point `CALLGEIST_DATA` at the persistent disk.
 
-`deploy.sh` and `.railway/railway.ts` are how callgeist.com is deployed on [Railway](https://railway.com): a smoke test of the exact commit, `railway up`, then a live check. To use them for your own Railway project, change the domain in `.railway/railway.ts` and run `LIVE=https://your.domain bun run deploy`.
+`deploy.sh` and `.railway/railway.ts` are how callgeist.com is deployed on [Railway](https://railway.com): a smoke test of the exact commit, `railway up`, then a live check. To use them for your own Railway project, change the domain in `.railway/railway.ts` and run `LIVE=https://your.domain bun run deploy`. The bare domain callgeist.com only redirects to www, from Firebase Hosting (`redirect/firebase/`): Railway has no fixed IP for an A record, and the registrar doesn't serve ALIAS records.
 
 ## Contributing
 
