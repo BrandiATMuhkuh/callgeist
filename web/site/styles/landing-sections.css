@@ -333,6 +333,9 @@
   gap: 16px;
   flex-wrap: wrap;
 }
+.footer a {
+  color: var(--muted);
+}
 
 /* Reveal on scroll (only when motion is welcome) */
 @media (prefers-reduced-motion: no-preference) {
