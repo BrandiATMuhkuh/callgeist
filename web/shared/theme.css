@@ -153,6 +153,21 @@ p {
   align-items: center;
 }
 
+/* The GitHub mark: the code is open source (MIT). */
+.header .gh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius);
+  opacity: 0.8;
+}
+.header .gh:hover {
+  opacity: 1;
+  background: var(--subtle);
+}
+
 /* Buttons */
 .btn {
   display: inline-flex;
