@@ -209,6 +209,15 @@
   margin-bottom: 18px;
   display: block;
 }
+/* Not built yet: drawn as a sketch (dashed, no fill) so it never reads as a feature you have today. */
+.facts > .next {
+  background: transparent;
+  outline: 1px dashed var(--input);
+  outline-offset: -10px;
+}
+.facts > .next .k {
+  color: var(--accent);
+}
 
 .closing {
   padding: 104px 0;
