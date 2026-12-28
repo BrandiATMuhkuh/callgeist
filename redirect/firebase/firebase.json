@@ -1,0 +1,6 @@
+{
+  "hosting": {
+    "public": "public",
+    "redirects": [{ "regex": "^/(.*)$", "destination": "https://www.callgeist.com/:1", "type": 301 }]
+  }
+}
