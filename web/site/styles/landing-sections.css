@@ -213,11 +213,12 @@
 }
 .video .play {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 76px;
-  height: 76px;
-  margin: -38px 0 0 -38px;
+  /* In the empty right side of the YouTube thumbnail, clear of its headline. */
+  left: 82%;
+  top: 38%;
+  width: 84px;
+  height: 84px;
+  margin: -42px 0 0 -42px;
   display: grid;
   place-items: center;
   border-radius: 50%;
@@ -235,6 +236,10 @@
 }
 .video.playing {
   cursor: default;
+}
+.hero .note .watch {
+  color: var(--accent);
+  font-weight: 500;
 }
 .video-note {
   margin-top: 12px;
